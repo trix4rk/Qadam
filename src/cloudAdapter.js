@@ -116,7 +116,7 @@ export async function cloudSaveSnapshot(userId, db, me) {
   if (!supabase || !userId || !db || !me) return false;
 
   // 1. Save profile metadata
-  await supabase.from("profiles").update({
+  const pRes = await supabase.from("profiles").update({
     name: me.name || "",
     setup: Boolean(me.setup),
     step: Number(me.step) || 1,
@@ -125,12 +125,14 @@ export async function cloudSaveSnapshot(userId, db, me) {
     backup_at: me.backup || null,
     timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "Asia/Kolkata",
   }).eq("id", userId);
+  if (pRes.error) throw new Error(pRes.error.message);
 
   // 2. Save user answers
-  await supabase.from("user_answers").upsert({
+  const aRes = await supabase.from("user_answers").upsert({
     user_id: userId,
     data: db.answers?.[userId] || {},
   });
+  if (aRes.error) throw new Error(aRes.error.message);
 
   // 3. Upsert daily logs (batch in chunks of 100)
   const userLogs = db.log?.[userId] || {};
@@ -140,7 +142,8 @@ export async function cloudSaveSnapshot(userId, db, me) {
     data: data || {},
   }));
   for (let i = 0; i < logRows.length; i += 100) {
-    await supabase.from("daily_logs").upsert(logRows.slice(i, i + 100));
+    const lRes = await supabase.from("daily_logs").upsert(logRows.slice(i, i + 100));
+    if (lRes.error) throw new Error(lRes.error.message);
   }
 
   // 4. Upsert active table records (batch in chunks of 100)
@@ -160,18 +163,43 @@ export async function cloudSaveSnapshot(userId, db, me) {
     }
   }
   for (let i = 0; i < recordRows.length; i += 100) {
-    await supabase.from("qadam_records").upsert(recordRows.slice(i, i + 100));
+    const rRes = await supabase.from("qadam_records").upsert(recordRows.slice(i, i + 100));
+    if (rRes.error) throw new Error(rRes.error.message);
   }
 
   // 5. Owners also sync global questions/starters config
   if (me.role === "owner") {
-    await supabase.from("owner_config").upsert([
+    const cRes = await supabase.from("owner_config").upsert([
       { key: "starters", data: db.starters || {} },
       { key: "questions", data: (db.questions || []).filter((q) => q.by === "all") },
     ]);
+    if (cRes.error) throw new Error(cRes.error.message);
   }
 
   return true;
+}
+
+/**
+ * Lightweight timestamp probe so clients detect remote changes even if a
+ * WebSocket silently dropped on mobile/desktop.
+ */
+export async function cloudLatestStamp(userId) {
+  if (!supabase || !userId) return "";
+  try {
+    const [r, l, a] = await Promise.all([
+      supabase.from("qadam_records").select("updated_at").eq("user_id", userId).order("updated_at", { ascending: false }).limit(1),
+      supabase.from("daily_logs").select("updated_at").eq("user_id", userId).order("updated_at", { ascending: false }).limit(1),
+      supabase.from("user_answers").select("updated_at").eq("user_id", userId).maybeSingle(),
+    ]);
+    const stamps = [
+      r.data?.[0]?.updated_at || "",
+      l.data?.[0]?.updated_at || "",
+      a.data?.updated_at || "",
+    ].filter(Boolean);
+    return stamps.sort().pop() || "";
+  } catch {
+    return "";
+  }
 }
 
 export async function cloudDeleteUserData(userId) {
@@ -189,19 +217,26 @@ export async function cloudDeleteUserData(userId) {
  * Returns an unsubscribe function.
  */
 let _activeChannel = null;
+let _pollTimer = null;
+let _lastStamp = "";
+
+export function setLastCloudStamp(stamp) {
+  if (stamp && stamp > _lastStamp) _lastStamp = stamp;
+}
+
 export function cloudSubscribe(userId, onRemoteChange) {
   cloudUnsubscribe();
   if (!supabase || !userId) return () => {};
+  let debounce = 0;
+  const trigger = () => {
+    clearTimeout(debounce);
+    debounce = setTimeout(() => {
+      if (typeof onRemoteChange === "function") onRemoteChange("realtime");
+    }, 300);
+  };
   try {
-    let t = 0;
-    const trigger = () => {
-      clearTimeout(t);
-      t = setTimeout(() => {
-        if (typeof onRemoteChange === "function") onRemoteChange();
-      }, 450);
-    };
     _activeChannel = supabase
-      .channel("qadam-sync-" + userId)
+      .channel(`qadam-sync-${userId}-${Date.now()}`)
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "qadam_records", filter: `user_id=eq.${userId}` },
@@ -219,12 +254,27 @@ export function cloudSubscribe(userId, onRemoteChange) {
       )
       .subscribe();
   } catch {
-    return () => {};
+    // Fallback poll below still keeps sync working
   }
+
+  // Lightweight fallback check every 8s while tab is visible (catches dropped sockets)
+  _pollTimer = setInterval(async () => {
+    if (document.hidden) return;
+    const latest = await cloudLatestStamp(userId);
+    if (latest && latest !== _lastStamp) {
+      _lastStamp = latest;
+      if (typeof onRemoteChange === "function") onRemoteChange("poll");
+    }
+  }, 8000);
+
   return cloudUnsubscribe;
 }
 
 export function cloudUnsubscribe() {
+  if (_pollTimer) {
+    clearInterval(_pollTimer);
+    _pollTimer = null;
+  }
   if (supabase && _activeChannel) {
     try {
       supabase.removeChannel(_activeChannel);

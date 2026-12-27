@@ -258,6 +258,9 @@ grant select on public.schema_meta to authenticated;
 -- =============================================================================
 -- 10. REALTIME (Instant cross-device sync without manual refresh)
 -- =============================================================================
+alter table public.qadam_records replica identity full;
+alter table public.daily_logs replica identity full;
+alter table public.user_answers replica identity full;
 alter publication supabase_realtime add table public.qadam_records;
 alter publication supabase_realtime add table public.daily_logs;
 alter publication supabase_realtime add table public.user_answers;

@@ -1,4 +1,4 @@
-import { cloudEnabled, cloudGetSession, cloudSignUp, cloudSignIn, cloudSignOut, cloudResetPassword, cloudUpdatePassword, cloudLogConsent, cloudLoadUserData, cloudSaveSnapshot, cloudDeleteUserData, cloudSubscribe, cloudUnsubscribe } from "./cloudAdapter.js";
+import { cloudEnabled, cloudGetSession, cloudSignUp, cloudSignIn, cloudSignOut, cloudResetPassword, cloudUpdatePassword, cloudLogConsent, cloudLoadUserData, cloudSaveSnapshot, cloudDeleteUserData, cloudSubscribe, cloudUnsubscribe, cloudLatestStamp, setLastCloudStamp } from "./cloudAdapter.js";
 export function startQadam() {
 "use strict";
 /* ===== 1. Small helpers ===== */
@@ -122,7 +122,7 @@ const Store={
   QUESTIONS.forEach(q=>{if(!this.db.questions.some(x=>x.id===q.id))this.db.questions.push({...q})})},
  rev:0,
  save(){this.rev++;this.state="saving";stateText();clearTimeout(this.timer);this.timer=setTimeout(()=>this.flush(),150)},
- async flush(){clearTimeout(this.timer);if(this.state==="saved")return;try{await adapter.save(this.db);if(cloudEnabled()&&me&&me.cloud){await cloudSaveSnapshot(me.id,this.db,me)}this.state="saved"}catch(e){this.state=cloudEnabled()&&me&&me.cloud?"offline":"failed"}stateText()},
+ async flush(){clearTimeout(this.timer);if(this.state==="saved")return;try{await adapter.save(this.db);if(cloudEnabled()&&me&&me.cloud){await cloudSaveSnapshot(me.id,this.db,me);const st=await cloudLatestStamp(me.id);setLastCloudStamp(st)}this.state="saved"}catch(e){this.state=cloudEnabled()&&me&&me.cloud?"offline":"failed"}stateText()},
  rows(t){return this.db.rows[t].filter(r=>r.user===me.id&&!r.deleted)},
  get(t,id){return this.db.rows[t].find(r=>r.id===id&&r.user===me.id)},
  add(t,o){const n=new Date().toISOString(),r={id:newId(),user:me.id,created:n,updated:n,name:"",...o};this.db.rows[t].push(r);this.save();return r},
@@ -1749,18 +1749,27 @@ function hydrateCloudUser(authUser,cd){
   }
  }
  tidy(Store.db);return u}
+let _syncBusy=false,_syncRetry=0;
+async function pullCloudNow(){
+ if(!cloudEnabled()||!me||!me.cloud)return;
+ if(_syncBusy||Store.state==="saving"||busyTyping()){clearTimeout(_syncRetry);_syncRetry=setTimeout(pullCloudNow,1200);return}
+ _syncBusy=true;
+ try{
+  const cd=await cloudLoadUserData(me.id);
+  if(!cd)return;
+  hydrateCloudUser({id:me.id,email:me.email,user_metadata:{name:me.name}},cd);
+  Store.rev++;
+  await adapter.save(Store.db);
+  const st=await cloudLatestStamp(me.id);setLastCloudStamp(st);
+  render();
+ }catch(e){}
+ finally{_syncBusy=false}}
 function startRealtimeSync(){
  if(!cloudEnabled()||!me||!me.cloud)return;
- cloudSubscribe(me.id,async()=>{
-  if(!me||!me.cloud||Store.state==="saving"||busyTyping())return;
-  try{
-   const cd=await cloudLoadUserData(me.id);
-   if(!cd)return;
-   hydrateCloudUser({id:me.id,email:me.email,user_metadata:{name:me.name}},cd);
-   await adapter.save(Store.db);
-   render();
-  }catch(e){}
- })}
+ cloudSubscribe(me.id,()=>pullCloudNow())}
+window.addEventListener("focus",()=>{if(me&&me.cloud&&!document.hidden)pullCloudNow()});
+window.addEventListener("online",()=>{if(me&&me.cloud){if(Store.state==="offline"){Store.state="saving";Store.flush()}else pullCloudNow()}});
+document.addEventListener("visibilitychange",()=>{if(!document.hidden&&me&&me.cloud)pullCloudNow()});
 const pinKeyOf=id=>"theapp.pin."+id;
 const pinKey=()=>me?pinKeyOf(me.id):"";
 const readPinByUser=id=>{if(!id)return null;try{const r=localStorage.getItem(pinKeyOf(id));return r?JSON.parse(r):null}catch(e){return null}};
