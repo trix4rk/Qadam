@@ -21,7 +21,10 @@ export async function cloudSignUp(name, email, password) {
   const { data, error } = await supabase.auth.signUp({
     email: String(email || "").trim().toLowerCase(),
     password,
-    options: { data: { name: String(name || "").trim() } },
+    options: {
+      data: { name: String(name || "").trim() },
+      emailRedirectTo: window.location.origin,
+    },
   });
   if (error) throw new Error(error.message);
   return data;
