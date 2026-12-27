@@ -695,7 +695,7 @@ function shell(){
  ${dash?`<div id="pick" style="position:relative"><button id="calbtn" type="button" data-act="pop" data-v="cal" aria-haspopup="dialog" aria-expanded="${S.pop==="cal"}">${ic("cal",17)}<span>${calLabel()}</span></button>${S.pop==="cal"?calPop():""}</div>`:""}
  <div id="searchbox" style="position:relative"><label class="search">${ic("find",17)}<input id="q" type="search" placeholder="Search" aria-label="Search goals, milestones, tasks and areas" value="${esc(S.q||"")}"></label><div id="qpop"></div></div>
  <div style="position:relative"><button type="button" class="round plusb" data-act="pop" data-v="plus" aria-label="Add" aria-expanded="${S.pop==="plus"}"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>${S.pop==="plus"?plusPop():""}</div>
- <button type="button" class="round" data-act="hardreload" aria-label="Hard refresh" title="Hard refresh (Cmd+Shift+R)"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36L21 8"/><path d="M21 3v5h-5"/></svg></button>
+ ${reloadBtn()}
  <button type="button" class="round" data-act="flip" aria-label="${isDark()?"Switch to light mode":"Switch to dark mode"}" title="${isDark()?"Light mode":"Dark mode"}">${isDark()?SUN:MOON}</button>
  <div style="position:relative"><button type="button" class="round" data-act="pop" data-v="bell" aria-label="What is due" aria-expanded="${S.pop==="bell"}">${ic("bell",20)}${dueList().length?'<i class="dot"></i>':""}</button>${S.pop==="bell"?listPop("What is due",dueList(),"Nothing is due."):""}</div>
  <div style="position:relative"><button type="button" class="round" data-act="pop" data-v="prof" aria-label="My account" aria-expanded="${S.pop==="prof"}">${ic("user",20)}</button>${S.pop==="prof"?`<div class="pop" role="dialog" aria-label="My account"><h4>${esc(me.name)}</h4><p class="sub">${esc(me.email)}</p>${[["About me","set","2"],["Account","set","account"],["Backup","set","backup"],["Sign out","signout",""]].map(([t,a,v])=>`<button type="button" class="ln" data-act="${a}" data-v="${v}">${t}</button>`).join("")}</div>`:""}</div></div>
@@ -1042,7 +1042,9 @@ const paint=()=>document.documentElement.classList.toggle("dark",isDark());paint
 function setLook(v){lookIs=v;try{localStorage.setItem("theapp.look",v)}catch(e){}paint();if(!calm())$("#root").animate([{opacity:.35},{opacity:1}],{duration:260,easing:"ease-out"})}
 nightNow.addEventListener("change",()=>{if(lookIs==="Same as device"){paint();if(!busyTyping())render()}});
 addEventListener("storage",e=>{if(e.key==="theapp.look"&&LOOKS.includes(e.newValue)){lookIs=e.newValue;paint()}});
-const flipBtn=()=>`<button type="button" class="round flipb" data-act="flip" aria-label="${isDark()?"Switch to light mode":"Switch to dark mode"}">${isDark()?SUN:MOON}</button>`;
+const RELOAD='<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36L21 8"/><path d="M21 3v5h-5"/></svg>';
+const reloadBtn=()=>`<button type="button" class="round" data-act="hardreload" aria-label="Hard refresh" title="Hard refresh (Cmd+Shift+R)">${RELOAD}</button>`;
+const flipBtn=()=>`<div class="gate-tools">${reloadBtn()}<button type="button" class="round flipb" data-act="flip" aria-label="${isDark()?"Switch to light mode":"Switch to dark mode"}" title="${isDark()?"Light mode":"Dark mode"}">${isDark()?SUN:MOON}</button></div>`;
 
 /* ===== Evening check-in: tick what is left, move tasks, choose the top 3, one line about the day ===== */
 const MOODS=["Hard","Low","Okay","Good","Great"];
