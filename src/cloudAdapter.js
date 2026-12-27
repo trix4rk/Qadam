@@ -204,12 +204,22 @@ export async function cloudLatestStamp(userId) {
 
 export async function cloudDeleteUserData(userId) {
   if (!supabase || !userId) return;
+  // 1. Wipe all user-owned application rows immediately under RLS
   await Promise.all([
     supabase.from("qadam_records").delete().eq("user_id", userId),
     supabase.from("user_answers").delete().eq("user_id", userId),
     supabase.from("daily_logs").delete().eq("user_id", userId),
     supabase.from("push_subscriptions").delete().eq("user_id", userId),
   ]);
+  // 2. If the delete-account Edge Function is deployed, also delete the auth.users row
+  try {
+    const { error } = await supabase.functions.invoke("delete-account");
+    if (error) {
+      // Edge Function not deployed yet — user rows are already wiped cleanly
+    }
+  } catch {
+    // Non-blocking fallback
+  }
 }
 
 /**
