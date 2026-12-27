@@ -183,3 +183,52 @@ export async function cloudDeleteUserData(userId) {
     supabase.from("push_subscriptions").delete().eq("user_id", userId),
   ]);
 }
+
+/**
+ * Subscribe to live Postgres changes for this user across devices.
+ * Returns an unsubscribe function.
+ */
+let _activeChannel = null;
+export function cloudSubscribe(userId, onRemoteChange) {
+  cloudUnsubscribe();
+  if (!supabase || !userId) return () => {};
+  try {
+    let t = 0;
+    const trigger = () => {
+      clearTimeout(t);
+      t = setTimeout(() => {
+        if (typeof onRemoteChange === "function") onRemoteChange();
+      }, 450);
+    };
+    _activeChannel = supabase
+      .channel("qadam-sync-" + userId)
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "qadam_records", filter: `user_id=eq.${userId}` },
+        trigger
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "daily_logs", filter: `user_id=eq.${userId}` },
+        trigger
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "user_answers", filter: `user_id=eq.${userId}` },
+        trigger
+      )
+      .subscribe();
+  } catch {
+    return () => {};
+  }
+  return cloudUnsubscribe;
+}
+
+export function cloudUnsubscribe() {
+  if (supabase && _activeChannel) {
+    try {
+      supabase.removeChannel(_activeChannel);
+    } catch {}
+    _activeChannel = null;
+  }
+}

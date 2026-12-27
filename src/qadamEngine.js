@@ -1,4 +1,4 @@
-import { cloudEnabled, cloudGetSession, cloudSignUp, cloudSignIn, cloudSignOut, cloudResetPassword, cloudUpdatePassword, cloudLogConsent, cloudLoadUserData, cloudSaveSnapshot, cloudDeleteUserData } from "./cloudAdapter.js";
+import { cloudEnabled, cloudGetSession, cloudSignUp, cloudSignIn, cloudSignOut, cloudResetPassword, cloudUpdatePassword, cloudLogConsent, cloudLoadUserData, cloudSaveSnapshot, cloudDeleteUserData, cloudSubscribe, cloudUnsubscribe } from "./cloudAdapter.js";
 export function startQadam() {
 "use strict";
 /* ===== 1. Small helpers ===== */
@@ -442,14 +442,14 @@ function home(tab){
   <ul class="feats">${feats.map(([i,t,d])=>`<li>${ic(i,20)}<div><b>${t}</b><p>${d}</p></div></li>`).join("")}</ul></section>
   <form class="clay card auth" data-form="${up?"step":"login"}" novalidate>${up?gateSky(sunOf(nowDay()).R+14,"road"):gateSky(nowMin(),"homes")}<h2>${up?"Create your account":"Welcome back"}</h2><p class="sub">${up?"9 short steps. Only the first two are needed to begin.":"Sign in with your email and password."}</p>
   <div class="seg" role="group" aria-label="Sign in or sign up">${seg("login","Sign in","user")}${seg("signup","Sign up","star")}</div>
-  ${up?stepQs(0).map(field).join(""):inp("l-mail","Email","email","username",`data-q="email" placeholder="name@example.com" value="${esc(S.draft.email)}"`)+inp("l-pass","Password","password","current-password",'placeholder="Enter your password"')+`<div class="two"><label class="chk"><input type="checkbox" id="l-keep" checked>Keep me signed in</label><button type="button" class="link" data-act="go" data-v="forgot">Forgot password?</button></div>`}
-  ${errLine()}<button class="btn go">${up?"Create account":"Sign in"} ${arrow}</button>
-  <p class="alt">${up?'Already have an account? <button type="button" class="link" data-act="go" data-v="login">Sign in</button>':'New to Qadam? <button type="button" class="link" data-act="go" data-v="signup">Sign up</button>'} <span aria-hidden="true">·</span> <button type="button" class="link" data-act="go" data-v="restore">Restore a backup</button></p>${up?`<p class="pnote">Preview: use a test password. Data stays in this browser and is not protected yet.</p>`:""}</form></div>`}
+  ${up?stepQs(0).map(field).join("")+`<div class="q"><label class="lb" for="f-pin">4-digit quick PIN <span class="sub" style="font-weight:400">(optional)</span></label><input id="f-pin" name="pin" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off" data-q="pin" placeholder="e.g. 1234 — fast sign-in on this device" value="${esc(S.draft.pin||"")}">${S.err.pin?`<p class="err" role="alert">${esc(S.err.pin)}</p>`:""}</div>`:S.pinLogin&&hasDevicePin()?pinLoginCard():inp("l-mail","Email","email","username",`data-q="email" placeholder="name@example.com" value="${esc(S.draft.email)}"`)+inp("l-pass","Password","password","current-password",'placeholder="Enter your password"')+`<div class="two"><label class="chk"><input type="checkbox" id="l-keep" checked>Keep me signed in</label><button type="button" class="link" data-act="go" data-v="forgot">Forgot password?</button></div>`+(hasDevicePin()?`<p style="margin:6px 0 -4px;text-align:center"><button type="button" class="link" data-act="togglepinlogin">Sign in with 4-digit PIN instead</button></p>`:"")}
+  ${S.pinLogin&&!up&&hasDevicePin()?"":`${errLine()}<button class="btn go">${up?"Create account":"Sign in"} ${arrow}</button>`}
+  <p class="alt">${up?'Already have an account? <button type="button" class="link" data-act="go" data-v="login">Sign in</button>':'New to Qadam? <button type="button" class="link" data-act="go" data-v="signup">Sign up</button>'} <span aria-hidden="true">·</span> <button type="button" class="link" data-act="go" data-v="restore">Restore a backup</button></p><p class="pnote"><a class="link" href="/privacy" target="_blank" rel="noopener">Privacy Policy</a> <span aria-hidden="true">·</span> <a class="link" href="/terms" target="_blank" rel="noopener">Terms of Service</a>${cloudEnabled()?"":` <span aria-hidden="true">·</span> Preview mode`}</p></form></div>`}
 const errLine=()=>S.err.form?`<p class="err" role="alert">${esc(S.err.form)}</p>`:"";
 const GATE={
  welcome:()=>home(S.auth||(Store.db.users.length?"login":"signup")),
  login:()=>home("login"),
- forgot:()=>`<form class="clay card" data-form="forgot">${gateSky(1410,"mill")}<h1>Reset password</h1><p class="sub">The final app will email you a code. This preview cannot send email, so you can set a new password directly.</p>${inp("l-mail","Email","email","username")}${inp("l-pass","New password","password","new-password")}${inp("l-pass2","Type it again","password","new-password")}${errLine()}<div class="stack"><button class="btn">Set new password</button></div><div class="acts"><button type="button" class="link" data-act="go" data-v="login">Back</button></div></form>`,
+ forgot:()=>`<form class="clay card" data-form="forgot">${gateSky(1410,"mill")}<h1>Reset password</h1><p class="sub">${cloudEnabled()?"Enter your email and we will send you a password reset link.":"The final app will email you a code. This preview cannot send email, so you can set a new password directly."}</p>${inp("l-mail","Email","email","username")}${cloudEnabled()?"":inp("l-pass","New password","password","new-password")+inp("l-pass2","Type it again","password","new-password")}${errLine()}<div class="stack"><button class="btn">${cloudEnabled()?"Send reset link":"Set new password"}</button></div><div class="acts"><button type="button" class="link" data-act="go" data-v="login">Back</button></div></form>`,
  restore:()=>`<form class="clay card" data-form="restore">${gateSky(600,"homes")}<h1>Restore a backup</h1><p class="sub">Choose the file you exported from this app.</p><div class="q"><label class="lb" for="r-file">Backup file</label><input id="r-file" type="file" accept=".json,application/json" data-act2="readfile" style="max-width:100%"></div>${S.imp?impInfo()+`<p class="sub" style="margin-top:8px">Set a new password. Backups do not contain passwords.</p>${inp("l-pass","New password","password","new-password")}${inp("l-pass2","Type it again","password","new-password")}`:""}${errLine()}<div class="stack"><button class="btn" ${S.imp?"":"disabled"}>Restore</button></div><div class="acts"><button type="button" class="link" data-act="go" data-v="welcome">Back</button></div></form>`,
  signup(){
   if(!me)return home("signup");
@@ -632,7 +632,7 @@ const VIEW={
   else if(S.set==="care"){t="App care";const e=arr(Store.db.errors);b=R("Accounts in this browser",Store.db.users.length)+R("Active questions",Store.db.questions.filter(q=>q.active).length)+R("Space used",Math.ceil(JSON.stringify(Store.db).length/1024)+" KB")+`<h4 style="margin-top:14px">Recent errors</h4>`+(e.length?e.slice().reverse().map(x=>R(esc(x.m),esc(x.t))).join("")+`<div class="acts"><button type="button" class="btn2" data-act="clearerr">Clear the list</button></div>`:none("No errors recorded."))}
   else if(S.set==="bin"){t="Bin";const D=TABLES.flatMap(tb=>Store.db.rows[tb].filter(r=>r.user===me.id&&r.deleted&&(!r.ended||r.binned)&&(r.name||tb==="listrows")).map(r=>({tb,r}))).sort((a,b)=>a.r.deleted<b.r.deleted?1:-1);b=`<p class="sub">Deleted items stay here for 30 days.</p>`+(D.map(({tb,r})=>`<div class="it"><span>${esc(r.name||arr(r.v)[0]||"List row")}<small>${{goals:"Goal",milestones:"Milestone",tasks:"Task",habits:"Habit",challenges:"Challenge",payments:"Money item",entries:"Money entry",funds:"Fund",lists:"List",listrows:"List row",routines:"Routine",blocks:"Time block",areas:"Area",unfinished:"Unfinished",timelog:"Focus time",body:"Weight entry",special:"Special day"}[tb]||tb} · deleted ${show(new Date(r.deleted),{day:"numeric",month:"short"})}</small></span><button type="button" class="btn2" data-act="undel" data-t="${tb}" data-id="${esc(r.id)}">Put back</button></div>`).join("")||none("The bin is empty."))}
   else if(S.set==="backup"){t="Backup";b=`<div class="q"><span class="lb">Export</span><p class="help">Downloads all your entries as one file. It does not contain your password.</p><p class="help"><b>${lastBackup()}</b></p><button type="button" class="btn" data-act="export">Download backup</button></div><div class="q"><label class="lb" for="r-file">Import</label><p class="help">Replaces your present entries with those in the file. You see the details before anything changes.</p><input id="r-file" type="file" accept=".json,application/json" data-act2="readfile" style="max-width:100%">${errLine()}${S.imp?impInfo()+`<div class="acts"><button type="button" class="btn" data-act="import">Replace my entries</button><button type="button" class="btn2" data-act="impno">Cancel</button></div>`:""}</div>`}
-  else{t="Account";b=R("Name",esc(me.name))+R("Email",esc(me.email))+R("Role",realO?(S.viewAsUser?"Owner (viewing as Member)":"Owner"):"User")+R("Cloud sync",cloudEnabled()?`<span class="syncbadge">Connected · Supabase</span>`:`<span class="tag">Local preview</span>`)+(realO?`<div class="q"><span class="lb">Member preview</span><p class="help">See the app exactly as a regular member sees it (hides Owner tools).</p><button type="button" class="pill" data-act="viewas" aria-pressed="${!!S.viewAsUser}">${S.viewAsUser?"Viewing as member":"Switch to member view"}</button></div>`:"")+(tester()?R("Test access",start()<planStart()?"Open since "+show(start())+". The plan still starts "+show(planStart()):"On"):"")+pinSettings()+`<div class="q"><span class="lb">Look</span><p class="help">Kept on this device.</p><div class="chips">${LOOKS.map(x=>`<button type="button" class="pill" data-act="look" data-v="${x}" aria-pressed="${look()===x}">${x}</button>`).join("")}</div></div><div class="q"><span class="lb">Animations</span><div class="chips">${["On","Off"].map(x=>`<button type="button" class="pill" data-act="motion" data-v="${x}" aria-pressed="${(ans("motion")||"On")===x}">${x}</button>`).join("")}</div></div>`+`<form data-form="name" class="q"><label class="lb" for="ac-name">Change name</label><div class="pwd"><input type="text" id="ac-name" maxlength="80" value="${esc(me.name)}" required><button class="btn2">Save</button></div></form><form data-form="pass" class="q"><span class="lb">Change password</span><div class="pwd"><input type="password" id="p-old" placeholder="Present password" aria-label="Present password" autocomplete="current-password" required><input type="password" id="l-pass" placeholder="New password" aria-label="New password" autocomplete="new-password" required><input type="password" id="l-pass2" placeholder="Type it again" aria-label="Type the new password again" autocomplete="new-password" required><button class="btn2">Save</button></div>${errLine()}</form><div class="q"><button type="button" class="btn2" data-act="signout">Sign out</button></div><form data-form="delacc" class="q"><span class="lb danger">Delete account</span><p class="help">Deletes your account and every entry${cloudEnabled()?" from the cloud and this browser":" from this browser"}. Download a backup first. Type DELETE to confirm.</p><div class="pwd"><input type="text" id="d-word" aria-label="Type DELETE" autocomplete="off"><button class="btn2 danger">Delete my account</button></div>${S.err.del?`<p class="err">${S.err.del}</p>`:""}</form>`}
+  else{t="Account";b=R("Name",esc(me.name))+R("Email",esc(me.email))+R("Role",realO?(S.viewAsUser?"Owner (viewing as Member)":"Owner"):"User")+R("Cloud sync",cloudEnabled()?`<span class="syncbadge">Connected · Supabase</span>`:`<span class="tag">Local preview</span>`)+R("Legal",`<a class="link" href="/privacy" target="_blank" rel="noopener">Privacy</a> · <a class="link" href="/terms" target="_blank" rel="noopener">Terms</a>`)+(realO?`<div class="q"><span class="lb">Member preview</span><p class="help">See the app exactly as a regular member sees it (hides Owner tools).</p><button type="button" class="pill" data-act="viewas" aria-pressed="${!!S.viewAsUser}">${S.viewAsUser?"Viewing as member":"Switch to member view"}</button></div>`:"")+(tester()?R("Test access",start()<planStart()?"Open since "+show(start())+". The plan still starts "+show(planStart()):"On"):"")+pinSettings()+`<div class="q"><span class="lb">Look</span><p class="help">Kept on this device.</p><div class="chips">${LOOKS.map(x=>`<button type="button" class="pill" data-act="look" data-v="${x}" aria-pressed="${look()===x}">${x}</button>`).join("")}</div></div><div class="q"><span class="lb">Animations</span><div class="chips">${["On","Off"].map(x=>`<button type="button" class="pill" data-act="motion" data-v="${x}" aria-pressed="${(ans("motion")||"On")===x}">${x}</button>`).join("")}</div></div>`+`<form data-form="name" class="q"><label class="lb" for="ac-name">Change name</label><div class="pwd"><input type="text" id="ac-name" maxlength="80" value="${esc(me.name)}" required><button class="btn2">Save</button></div></form><form data-form="pass" class="q"><span class="lb">Change password</span><div class="pwd"><input type="password" id="p-old" placeholder="Present password" aria-label="Present password" autocomplete="current-password" required><input type="password" id="l-pass" placeholder="New password" aria-label="New password" autocomplete="new-password" required><input type="password" id="l-pass2" placeholder="Type it again" aria-label="Type the new password again" autocomplete="new-password" required><button class="btn2">Save</button></div>${errLine()}</form><div class="q"><button type="button" class="btn2" data-act="signout">Sign out</button></div><form data-form="delacc" class="q"><span class="lb danger">Delete account</span><p class="help">Deletes your account and every entry${cloudEnabled()?" from the cloud and this browser":" from this browser"}. Download a backup first. Type DELETE to confirm.</p><div class="pwd"><input type="text" id="d-word" aria-label="Type DELETE" autocomplete="off"><button class="btn2 danger">Delete my account</button></div>${S.err.del?`<p class="err">${S.err.del}</p>`:""}</form>`}
   return["minmax(0,1fr)",side+C("c9",t,b,{id:"setbody",foot:f})]}};
 function qEditor(o){
  const qs=Store.db.questions.filter(q=>q.step===S.qstep&&(q.by==="all"||q.by===me.id)).sort((a,b)=>a.order-b.order),on=qs.filter(q=>q.active),off=qs.filter(q=>!q.active);
@@ -760,7 +760,7 @@ const ACT={
  later(){Store.save();openApp()},
  resume(){S.screen="signup";me.step=setupLeft()[0]||1;S.err={}},
  own(v){S.own=+v},
- signout(){Store.flush();session.clear();stopTimer();if(cloudEnabled())cloudSignOut();try{localStorage.removeItem("theapp.tm")}catch(e){}S.pinLocked=false;S.pinBuf="";me=null;S.screen="welcome";S.auth="";S.draft={};S.err={};S.bad={};S.pop=null;S.sel=null;S.rm=null;S.tab={}},
+ signout(){Store.flush();session.clear();stopTimer();cloudUnsubscribe();if(cloudEnabled())cloudSignOut();try{localStorage.removeItem("theapp.tm")}catch(e){}S.pinLocked=false;S.pinLogin=false;S.pinBuf="";me=null;S.screen="welcome";S.auth="";S.draft={};S.err={};S.bad={};S.pop=null;S.sel=null;S.rm=null;S.tab={}},
  home(){goPage("Dashboard");S.mode="Day";S.sel=today()},plan(){goPage("Dashboard");S.mode="Month"},
  page(v){goPage(v);if(v==="Settings"&&innerWidth<761)S.set=S.set||"1"},area(v){if(!v){goPage("All areas");return}const a=T("areas").find(x=>x.id===v);if(a&&/^money$/i.test(a.name))return void goPage("Money");goPage("Area");S.area=v},areapage(v){goPage("Area");S.area=v},goal(v){goPage("Goal");S.goal=v},set(v){goPage("Settings");S.set=v},
  tab(v){S.tab[S.page+S.mode]=v},retry(){Store.save()},
@@ -838,14 +838,16 @@ const FORM={
  async restore(){if(!S.imp)return;const i=S.imp,p=newPass();if(findUser(i.user.email))throw Error("This email already has an account here. Sign in, then use Settings, Backup, Import.");const u=await createUser(String(i.user.name),i.user.email,p);me=u;putBackup(i);S.imp=null;enter(u,true);toast("Backup restored.")},
  async step(){
   if(!me){const d=S.draft,E=S.err={};if(!String(d.name||"").trim())E.name="Enter your name.";if(!okMail(mail(d.email)))E.email="Enter a valid email.";else if(!cloudEnabled()&&findUser(d.email))E.email="This email already has an account. Go back and sign in.";
-   if(String(d.password||"").length<8)E.password="Use at least 8 characters.";else if(d.password!==d.password2)E.password="The two passwords are not the same.";if(!d.adult)E.adult="You must be 18 or older to use this app.";if(Object.keys(E).length)return;
+   if(String(d.password||"").length<8)E.password="Use at least 8 characters.";else if(d.password!==d.password2)E.password="The two passwords are not the same.";if(d.pin&&!/^\d{4}$/.test(String(d.pin).trim()))E.pin="PIN must be exactly 4 digits (or leave empty).";if(!d.adult)E.adult="You must be 18 or older to use this app.";if(Object.keys(E).length)return;
+   const chosenPin=String(d.pin||"").trim();
    if(cloudEnabled()){
     const data=await cloudSignUp(d.name,d.email,d.password);
+    if(chosenPin&&data.user){await setPinForUser(data.user.id,chosenPin,{id:data.user.id,email:mail(d.email),name:d.name.trim()})}
     if(!data.session){S.draft={};S.screen="login";toast("Account created! Check your email to confirm, then sign in.");return}
     await cloudLogConsent(data.user.id,"core_app","v1",true);
     const cd=await cloudLoadUserData(data.user.id);
-    me=hydrateCloudUser(data.user,cd);firstData();Store.db.questions.filter(q=>q.step===0&&!q.lock&&d[q.id]!==undefined).forEach(q=>setAns(q.id,d[q.id]));S.draft={};session.set(me.id,true);S.screen="signup";Store.save();return}
-   me=await createUser(d.name,d.email,d.password);firstData();Store.db.questions.filter(q=>q.step===0&&!q.lock&&d[q.id]!==undefined).forEach(q=>setAns(q.id,d[q.id]));S.draft={};session.set(me.id,true);S.screen="signup";Store.save();return}
+    me=hydrateCloudUser(data.user,cd);firstData();Store.db.questions.filter(q=>q.step===0&&!q.lock&&d[q.id]!==undefined).forEach(q=>setAns(q.id,d[q.id]));S.draft={};session.set(me.id,true);S.screen="signup";startRealtimeSync();Store.save();return}
+   me=await createUser(d.name,d.email,d.password);if(chosenPin){await setPinForUser(me.id,chosenPin,{id:me.id,email:me.email,name:me.name})}firstData();Store.db.questions.filter(q=>q.step===0&&!q.lock&&d[q.id]!==undefined).forEach(q=>setAns(q.id,d[q.id]));S.draft={};session.set(me.id,true);S.screen="signup";Store.save();return}
   if(checkStep(me.step))leaveStep(true);else S.err.form="Please check the marked questions."},
  async task(f){const n=f.n.value.trim();if(!n)return;Store.add("tasks",{name:n,area:f.a.value,level:f.dataset.level,date:f.dataset.date,goal:f.dataset.goal||"",done:false});S.focus=`form[data-level="${f.dataset.level}"] [name=n]`},
  async goal(f){const n=f.n.value.trim();if(n)Store.add("goals",{name:n,area:f.dataset.area,year:f.y.value});S.focus="form[data-form=goal] [name=n]"},
@@ -859,7 +861,7 @@ const FORM={
   const o=$("#p-old").value,p=newPass();if(await scramble(o,me.salt)!==me.pass)throw Error("The present password is not correct.");me.salt=newSalt();me.pass=await scramble(p,me.salt);Store.save();S.err={};toast("Password changed")},
  async delacc(){if($("#d-word").value!=="DELETE"){S.err={del:"Type DELETE in capital letters to confirm."};return}const u=me.id,d=Store.db;if(cloudEnabled()&&me.cloud)await cloudDeleteUserData(u);try{localStorage.removeItem("theapp.pin."+u)}catch(e){}TABLES.forEach(t=>d.rows[t]=d.rows[t].filter(r=>r.user!==u));delete d.answers[u];delete d.log[u];d.questions=d.questions.filter(q=>q.by!==u);d.users=d.users.filter(x=>x.id!==u);if(d.users.length&&!d.users.some(x=>x.role==="owner"))d.users[0].role="owner";Store.save();ACT.signout();toast("Account deleted")}};
 const newPass=()=>{const a=$("#l-pass").value,b=$("#l-pass2").value;if(a.length<8)throw Error("Use at least 8 characters.");if(a!==b)throw Error("The two passwords are not the same.");return a};
-function enter(u,keep){me=u;session.set(u.id,keep);S.err={};if(u.setup||u.stepsDone.includes(1))openApp();else S.screen="signup"}
+function enter(u,keep){me=u;session.set(u.id,keep);try{if(readPinByUser(u.id))localStorage.setItem("theapp.pinUser",JSON.stringify({id:u.id,email:u.email,name:u.name}))}catch(e){}S.err={};S.pinLogin=false;if(cloudEnabled()&&u.cloud)startRealtimeSync();if(u.setup||u.stepsDone.includes(1))openApp();else S.screen="signup"}
 
 /* ===== 12. Events ===== */
 document.addEventListener("click",e=>{
@@ -1747,44 +1749,77 @@ function hydrateCloudUser(authUser,cd){
   }
  }
  tidy(Store.db);return u}
-const pinKey=()=>me?"theapp.pin."+me.id:"";
-const readPin=()=>{try{const r=localStorage.getItem(pinKey());return r?JSON.parse(r):null}catch(e){return null}};
+function startRealtimeSync(){
+ if(!cloudEnabled()||!me||!me.cloud)return;
+ cloudSubscribe(me.id,async()=>{
+  if(!me||!me.cloud||Store.state==="saving"||busyTyping())return;
+  try{
+   const cd=await cloudLoadUserData(me.id);
+   if(!cd)return;
+   hydrateCloudUser({id:me.id,email:me.email,user_metadata:{name:me.name}},cd);
+   await adapter.save(Store.db);
+   render();
+  }catch(e){}
+ })}
+const pinKeyOf=id=>"theapp.pin."+id;
+const pinKey=()=>me?pinKeyOf(me.id):"";
+const readPinByUser=id=>{if(!id)return null;try{const r=localStorage.getItem(pinKeyOf(id));return r?JSON.parse(r):null}catch(e){return null}};
+const readPin=()=>me?readPinByUser(me.id):null;
+const readPinUser=()=>{try{const r=localStorage.getItem("theapp.pinUser");return r?JSON.parse(r):null}catch(e){return null}};
 const hasPin=()=>!!(readPin()&&readPin().hash);
-const savePin=o=>{try{if(o)localStorage.setItem(pinKey(),JSON.stringify(o));else localStorage.removeItem(pinKey())}catch(e){}};
+const hasDevicePin=()=>{const u=readPinUser();return!!(u&&u.id&&readPinByUser(u.id)&&readPinByUser(u.id).hash)};
+const savePinByUser=(id,o)=>{try{if(o)localStorage.setItem(pinKeyOf(id),JSON.stringify(o));else localStorage.removeItem(pinKeyOf(id))}catch(e){}};
+const savePin=o=>{if(!me)return;savePinByUser(me.id,o);try{if(o)localStorage.setItem("theapp.pinUser",JSON.stringify({id:me.id,email:me.email,name:me.name}));else{const u=readPinUser();if(u&&u.id===me.id)localStorage.removeItem("theapp.pinUser")}}catch(e){}};
+async function setPinForUser(id,pin,meta){const salt=newSalt(),hash=await scramble(pin,salt),old=readPinByUser(id);savePinByUser(id,{hash,salt,autoMin:old?old.autoMin:15,tries:0});try{if(meta)localStorage.setItem("theapp.pinUser",JSON.stringify(meta))}catch(e){}}
+function pinLoginCard(){
+ const pu=readPinUser()||{},p=readPinByUser(pu.id)||{},b=String(S.pinBuf||""),left=5-(p.tries||0);
+ return`<div style="text-align:center;padding:8px 0 4px"><p class="sub" style="margin-bottom:4px">Signing in as <b>${esc(pu.name||pu.email||"Member")}</b></p><p class="sub" style="font-size:12.5px">${S.pinErr?`<span class="err">${esc(S.pinErr)}</span>`:`Enter your 4-digit PIN (${left} ${left===1?"try":"tries"} left)`}</p><div class="pindots" aria-hidden="true">${[0,1,2,3].map(i=>`<i class="${i<b.length?"on":""}"></i>`).join("")}</div><div class="pinkeys">${[1,2,3,4,5,6,7,8,9].map(n=>`<button type="button" data-act="pinkey" data-v="${n}">${n}</button>`).join("")}<button type="button" class="ghost" data-act="pinclear">Clear</button><button type="button" data-act="pinkey" data-v="0">0</button><button type="button" class="ghost" data-act="pinbk" aria-label="Backspace">⌫</button></div><button type="button" class="link" data-act="togglepinlogin">Use email &amp; password instead</button></div>`}
 function pinSettings(){
  const p=readPin(),cur=p?p.autoMin??15:15;
  return`<div class="q"><span class="lb">4-Digit PIN quick login</span><p class="help">Quickly unlock Qadam on this device without re-typing your full password. Stored as a salted PBKDF2 hash.</p>${p?`<div class="acts" style="margin:6px 0 8px"><span class="syncbadge">PIN active</span><label class="f" style="font-size:12.5px">Auto-lock <select data-act2="pinauto" aria-label="Auto-lock timeout">${opt([["0","Off"],["-1","Immediately when minimized"],["5","After 5 min"],["15","After 15 min"],["60","After 1 hour"]],String(cur),null)}</select></label><button type="button" class="btn2" data-act="pinlock">Lock now</button><button type="button" class="btn2 danger" data-act="pinrm">Remove PIN</button></div>`:""}<form data-form="setpin" class="pwd" style="margin-top:6px"><input type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" id="pin-new" placeholder="${p?"New 4-digit PIN":"Enter 4-digit PIN"}" aria-label="4-digit PIN" autocomplete="off" required><button class="btn2">${p?"Change PIN":"Set PIN"}</button></form></div>`}
 function pinOverlay(){
  const b=String(S.pinBuf||""),p=readPin(),left=5-(p&&p.tries||0);
- return`<div class="pinlock" role="dialog" aria-modal="true" aria-label="Unlock Qadam with PIN"><div class="pincard">${mark.replace('margin-bottom:12px','margin:0 auto 10px')}<h2>Welcome back, ${esc((me.name||"").split(" ")[0])}</h2><p class="sub">${S.pinErr?`<span class="err">${esc(S.pinErr)}</span>`:`Enter your 4-digit PIN (${left} ${left===1?"try":"tries"} left)`}</p><div class="pindots" aria-hidden="true">${[0,1,2,3].map(i=>`<i class="${i<b.length?"on":""}"></i>`).join("")}</div><div class="pinkeys">${[1,2,3,4,5,6,7,8,9].map(n=>`<button type="button" data-act="pinkey" data-v="${n}">${n}</button>`).join("")}<button type="button" class="ghost" data-act="pinclear">Clear</button><button type="button" data-act="pinkey" data-v="0">0</button><button type="button" class="ghost" data-act="pinbk" aria-label="Backspace">⌫</button></div><button type="button" class="link" data-act="signout">Forgot PIN? Sign in with password</button></div></div>`}
+ return`<div class="pinlock" role="dialog" aria-modal="true" aria-label="Unlock Qadam with PIN"><div class="pincard">${mark}<h2>Welcome back, ${esc((me.name||"").split(" ")[0])}</h2><p class="sub">${S.pinErr?`<span class="err">${esc(S.pinErr)}</span>`:`Enter your 4-digit PIN (${left} ${left===1?"try":"tries"} left)`}</p><div class="pindots" aria-hidden="true">${[0,1,2,3].map(i=>`<i class="${i<b.length?"on":""}"></i>`).join("")}</div><div class="pinkeys">${[1,2,3,4,5,6,7,8,9].map(n=>`<button type="button" data-act="pinkey" data-v="${n}">${n}</button>`).join("")}<button type="button" class="ghost" data-act="pinclear">Clear</button><button type="button" data-act="pinkey" data-v="0">0</button><button type="button" class="ghost" data-act="pinbk" aria-label="Backspace">⌫</button></div><button type="button" class="link" data-act="signout">Forgot PIN? Sign in with password</button></div></div>`}
 let hiddenAt=0;
 document.addEventListener("visibilitychange",()=>{if(!me||S.screen!=="app"||!hasPin())return;const p=readPin();if(!p||!p.autoMin)return;if(document.hidden){hiddenAt=Date.now();if(p.autoMin===-1){S.pinLocked=true;S.pinBuf="";S.pinErr="";render()}}else if(p.autoMin>0&&hiddenAt&&Date.now()-hiddenAt>=p.autoMin*6e4){S.pinLocked=true;S.pinBuf="";S.pinErr="";render()}});
 async function checkPinEntry(){
- const p=readPin();if(!p||String(S.pinBuf||"").length!==4)return;
+ const pu=!me&&S.pinLogin?readPinUser():null;
+ const uid=me?me.id:pu&&pu.id;
+ const p=readPinByUser(uid);if(!p||String(S.pinBuf||"").length!==4)return;
  const h=await scramble(S.pinBuf,p.salt);
- if(h===p.hash){p.tries=0;savePin(p);S.pinLocked=false;S.pinBuf="";S.pinErr="";render();return}
+ if(h===p.hash){
+  p.tries=0;savePinByUser(uid,p);S.pinBuf="";S.pinErr="";
+  if(me){S.pinLocked=false;render();return}
+  if(cloudEnabled()){
+   const sess=await cloudGetSession();
+   if(sess&&sess.user&&sess.user.id===uid){const cd=await cloudLoadUserData(uid);const u=hydrateCloudUser(sess.user,cd);enter(u,true);render();return}
+   S.pinLogin=false;S.err={form:"Session expired. Sign in once with your email and password to re-enable PIN."};render();return}
+  const u=Store.db.users.find(x=>x.id===uid);if(u){enter(u,true);render();return}
+  S.pinLogin=false;S.err={form:"Account not found on this device. Sign in with email and password."};render();return}
  p.tries=(p.tries||0)+1;S.pinBuf="";
- if(p.tries>=5){p.tries=0;savePin(p);ACT.signout();toast("Too many wrong PIN tries. Sign in with your password.");render();return}
- savePin(p);S.pinErr="Wrong PIN. Try again.";render()}
+ if(p.tries>=5){p.tries=0;savePinByUser(uid,p);if(me)ACT.signout();else S.pinLogin=false;toast("Too many wrong PIN tries. Sign in with your password.");render();return}
+ savePinByUser(uid,p);S.pinErr="Wrong PIN. Try again.";render()}
 Object.assign(ACT,{
+ togglepinlogin(){S.pinLogin=!S.pinLogin;S.pinBuf="";S.pinErr=""},
  pinlock(){if(!hasPin())return;S.pop=null;S.pinLocked=true;S.pinBuf="";S.pinErr=""},
  pinrm(){savePin(null);S.pinLocked=false;toast("PIN removed")},
  pinclear(){S.pinBuf="";S.pinErr=""},
  pinbk(){S.pinBuf=String(S.pinBuf||"").slice(0,-1);S.pinErr=""},
  pinkey(v){if(String(S.pinBuf||"").length>=4)return 1;S.pinBuf=String(S.pinBuf||"")+v;S.pinErr="";if(S.pinBuf.length===4){setTimeout(checkPinEntry,60)}}});
-FORM.setpin=async()=>{const v=String(($("#pin-new")||{}).value||"").trim();if(!/^\d{4}$/.test(v)){toast("Enter exactly 4 digits.");return}const salt=newSalt(),hash=await scramble(v,salt),old=readPin();savePin({hash,salt,autoMin:old?old.autoMin:15,tries:0});toast("4-digit PIN saved")};
+FORM.setpin=async()=>{const v=String(($("#pin-new")||{}).value||"").trim();if(!/^\d{4}$/.test(v)){toast("Enter exactly 4 digits.");return}await setPinForUser(me.id,v,{id:me.id,email:me.email,name:me.name});toast("4-digit PIN saved")};
 document.addEventListener("change",e=>{if(e.target.dataset.act2==="pinauto"){const p=readPin();if(p){p.autoMin=+e.target.value;savePin(p);toast("Auto-lock updated")}}});
-document.addEventListener("keydown",e=>{if(!S.pinLocked)return;if(/^\d$/.test(e.key)){e.preventDefault();ACT.pinkey(e.key);render()}else if(e.key==="Backspace"){e.preventDefault();ACT.pinbk();render()}});
+document.addEventListener("keydown",e=>{if(!S.pinLocked&&!(S.pinLogin&&!me&&hasDevicePin()))return;if(/^\d$/.test(e.key)){e.preventDefault();ACT.pinkey(e.key);render()}else if(e.key==="Backspace"){e.preventDefault();ACT.pinbk();render()}});
 
 (async()=>{
  await Store.open();
  if(cloudEnabled()){
   const sess=await cloudGetSession();
   if(sess&&sess.user){
-   try{const cd=await cloudLoadUserData(sess.user.id);me=hydrateCloudUser(sess.user,cd);restoreTimerState();if(hasPin()){S.pinLocked=true;S.pinBuf="";S.pinErr=""}if(me.setup||me.stepsDone.includes(1))openApp();else S.screen="signup";render();return}catch(e){}
+   try{const cd=await cloudLoadUserData(sess.user.id);me=hydrateCloudUser(sess.user,cd);restoreTimerState();startRealtimeSync();if(hasPin()){S.pinLocked=true;S.pinBuf="";S.pinErr=""}if(me.setup||me.stepsDone.includes(1))openApp();else S.screen="signup";render();return}catch(e){}
   }
  }
  const u=Store.db.users.find(x=>x.id===session.get());
  if(u){me=u;restoreTimerState();if(hasPin()){S.pinLocked=true;S.pinBuf="";S.pinErr=""}if(u.setup||u.stepsDone.includes(1))openApp();else S.screen="signup"}
+ else if(hasDevicePin())S.pinLogin=true;
  render()})();
 }

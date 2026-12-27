@@ -241,3 +241,23 @@ alter table public.schema_meta enable row level security;
 
 create policy "Authenticated users read schema_meta"
   on public.schema_meta for select using (auth.role() = 'authenticated');
+
+-- =============================================================================
+-- 9. GRANTS (Required so Supabase authenticated role can access tables under RLS)
+-- =============================================================================
+grant usage on schema public to anon, authenticated;
+grant select, update on public.profiles to authenticated;
+grant select, insert, update, delete on public.qadam_records to authenticated;
+grant select, insert, update, delete on public.user_answers to authenticated;
+grant select, insert, update, delete on public.daily_logs to authenticated;
+grant select, insert, update, delete on public.owner_config to authenticated;
+grant select, insert, update, delete on public.push_subscriptions to authenticated;
+grant select, insert on public.consent_logs to authenticated;
+grant select on public.schema_meta to authenticated;
+
+-- =============================================================================
+-- 10. REALTIME (Instant cross-device sync without manual refresh)
+-- =============================================================================
+alter publication supabase_realtime add table public.qadam_records;
+alter publication supabase_realtime add table public.daily_logs;
+alter publication supabase_realtime add table public.user_answers;
