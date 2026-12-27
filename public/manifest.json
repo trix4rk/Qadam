@@ -1,0 +1,57 @@
+{
+  "name": "Qadam",
+  "short_name": "Qadam",
+  "description": "Plan the years ahead, then see exactly what to do today.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "theme_color": "#1f6349",
+  "background_color": "#e8eeeb",
+  "icons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Today's Dashboard",
+      "short_name": "Today",
+      "url": "/?quick=today",
+      "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Evening Check-in",
+      "short_name": "Check-in",
+      "url": "/?quick=checkin",
+      "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Money Forecast",
+      "short_name": "Money",
+      "url": "/?quick=money",
+      "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Routine & Prayers",
+      "short_name": "Routine",
+      "url": "/?quick=routine",
+      "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }]
+    }
+  ]
+}
