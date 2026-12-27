@@ -3,7 +3,8 @@ export function startQadam() {
 /* ===== 1. Small helpers ===== */
 const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+const newId=()=>{try{if(globalThis.crypto&&crypto.randomUUID)return crypto.randomUUID().replace(/-/g,"").slice(0,16)}catch(e){}return Date.now().toString(36)+Math.random().toString(36).slice(2,8)};
+const newSalt=()=>{try{if(globalThis.crypto&&crypto.getRandomValues)return hex(crypto.getRandomValues(new Uint8Array(16)))}catch(e){}return newId()+newId()};
 const arr=x=>Array.isArray(x)?x:[];
 const money=n=>(n<0?"−":"")+"₹"+Math.abs(Math.round(n)).toLocaleString("en-IN");
 const plural=(n,w)=>n+" "+w+(n===1?"":"s");
@@ -158,7 +159,7 @@ const session={
  set(id,keep){try{this.clear();(keep?localStorage:sessionStorage).setItem("theapp.user",id)}catch(e){}},
  clear(){try{sessionStorage.removeItem("theapp.user");localStorage.removeItem("theapp.user")}catch(e){}}};
 async function createUser(name,email,pw){
- const salt=newId()+newId(),u={id:newId(),name:name.trim(),email:mail(email),salt,pass:await scramble(pw,salt),adult:true,role:Store.db.users.length?"user":"owner",step:1,stepsDone:[0],setup:false,hidden:[],created:new Date().toISOString()};
+ const salt=newSalt(),u={id:newId(),name:name.trim(),email:mail(email),salt,pass:await scramble(pw,salt),adult:true,role:Store.db.users.length?"user":"owner",step:1,stepsDone:[0],setup:false,hidden:[],created:new Date().toISOString()};
  Store.db.users.push(u);return u}
 function firstData(){
  Store.db.questions.forEach(q=>{if(q.def!==undefined&&q.by==="all")setAns(q.id,q.def)});baseRoutines();
@@ -757,7 +758,7 @@ const ACT={
  later(){Store.save();openApp()},
  resume(){S.screen="signup";me.step=setupLeft()[0]||1;S.err={}},
  own(v){S.own=+v},
- signout(){Store.flush();session.clear();stopTimer();me=null;S.screen="welcome";S.auth="";S.draft={};S.err={};S.bad={};S.pop=null;S.sel=null;S.rm=null;S.tab={}},
+ signout(){Store.flush();session.clear();stopTimer();try{localStorage.removeItem("theapp.tm")}catch(e){}me=null;S.screen="welcome";S.auth="";S.draft={};S.err={};S.bad={};S.pop=null;S.sel=null;S.rm=null;S.tab={}},
  home(){goPage("Dashboard");S.mode="Day";S.sel=today()},plan(){goPage("Dashboard");S.mode="Month"},
  page(v){goPage(v);if(v==="Settings"&&innerWidth<761)S.set=S.set||"1"},area(v){if(!v){goPage("All areas");return}const a=T("areas").find(x=>x.id===v);if(a&&/^money$/i.test(a.name))return void goPage("Money");goPage("Area");S.area=v},areapage(v){goPage("Area");S.area=v},goal(v){goPage("Goal");S.goal=v},set(v){goPage("Settings");S.set=v},
  tab(v){S.tab[S.page+S.mode]=v},retry(){Store.save()},
@@ -822,7 +823,7 @@ const FORM={
   if(u&&u.until>Date.now())throw Error(`Too many tries. Wait ${plural(Math.ceil((u.until-Date.now())/6e4),"minute")} and try again.`);
   if(!u)throw Error(bad);if(await scramble(p,u.salt)!==u.pass){u.tries=(u.tries||0)+1;if(u.tries>=5){u.until=Date.now()+9e5;u.tries=0}Store.save();throw Error(u.until>Date.now()?"Too many tries. Wait 15 minutes and try again.":bad)}
   u.tries=0;u.until=0;enter(u,keep)},
- async forgot(){const u=findUser($("#l-mail").value),p=newPass();if(!u)throw Error("No account with this email in this browser.");u.salt=newId()+newId();u.pass=await scramble(p,u.salt);u.tries=0;u.until=0;Store.save();S.screen="login";S.err={};toast("Password changed. Sign in with the new one.")},
+ async forgot(){const u=findUser($("#l-mail").value),p=newPass();if(!u)throw Error("No account with this email in this browser.");u.salt=newSalt();u.pass=await scramble(p,u.salt);u.tries=0;u.until=0;Store.save();S.screen="login";S.err={};toast("Password changed. Sign in with the new one.")},
  async restore(){if(!S.imp)return;const i=S.imp,p=newPass();if(findUser(i.user.email))throw Error("This email already has an account here. Sign in, then use Settings, Backup, Import.");const u=await createUser(String(i.user.name),i.user.email,p);me=u;putBackup(i);S.imp=null;enter(u,true);toast("Backup restored.")},
  async step(){
   if(!me){const d=S.draft,E=S.err={};if(!String(d.name||"").trim())E.name="Enter your name.";if(!okMail(mail(d.email)))E.email="Enter a valid email.";else if(findUser(d.email))E.email="This email already has an account. Go back and sign in.";
@@ -836,7 +837,7 @@ const FORM={
   Store.add("entries",{date:key(d),amount:a,name:f.n.value.trim()||(p?p.name:u?u.name:k==="r"?"Other income":"Other spending"),kind:k==="r"||p&&p.group==="Income"?"Received":k==="f"||p&&p.group==="Saving"?"Saved":"Spent",item:p?id:"",fund:u?u.id:p&&p.fund?p.fund:""});S.pop=null;toast("Added "+money(a))},
  async chg(f){const p=Store.get("payments",f.dataset.id),a=f.a.value,m=f.m.value;if(a==="")return;if((p.from||key(start())).slice(0,7)>=m){Store.set("payments",p.id,{amount:+a})}else{const{id,user,created,updated,deleted,...c}=p,to=p.to||"";Store.set("payments",p.id,{to:monthLast(monthAdd(m,-1))});Store.add("payments",{...c,root:rootOf(p),amount:+a,from:m+"-01",to})}S.chg="";toast(`${p.name}: ${money(+a)} from ${monthName(m)}`)},
  async name(f){const n=$("#ac-name").value.trim();if(!n)return;me.name=n;Store.save();toast("Name changed")},
- async pass(){const o=$("#p-old").value,p=newPass();if(await scramble(o,me.salt)!==me.pass)throw Error("The present password is not correct.");me.salt=newId()+newId();me.pass=await scramble(p,me.salt);Store.save();S.err={};toast("Password changed")},
+ async pass(){const o=$("#p-old").value,p=newPass();if(await scramble(o,me.salt)!==me.pass)throw Error("The present password is not correct.");me.salt=newSalt();me.pass=await scramble(p,me.salt);Store.save();S.err={};toast("Password changed")},
  async delacc(){if($("#d-word").value!=="DELETE"){S.err={del:"Type DELETE in capital letters to confirm."};return}const u=me.id,d=Store.db;TABLES.forEach(t=>d.rows[t]=d.rows[t].filter(r=>r.user!==u));delete d.answers[u];delete d.log[u];d.questions=d.questions.filter(q=>q.by!==u);d.users=d.users.filter(x=>x.id!==u);if(d.users.length&&!d.users.some(x=>x.role==="owner"))d.users[0].role="owner";Store.save();ACT.signout();toast("Account deleted")}};
 const newPass=()=>{const a=$("#l-pass").value,b=$("#l-pass2").value;if(a.length<8)throw Error("Use at least 8 characters.");if(a!==b)throw Error("The two passwords are not the same.");return a};
 function enter(u,keep){me=u;session.set(u.id,keep);S.err={};if(u.setup||u.stepsDone.includes(1))openApp();else S.screen="signup"}
@@ -868,7 +869,7 @@ document.addEventListener("change",async e=>{const t=e.target,d=t.dataset;delete
  if(d.act2==="lcell"){const r=Store.get("listrows",d.id),v=[...arr(r.v)];while(v.length<=+d.i)v.push("");v[+d.i]=t.type==="number"&&t.value!==""?+t.value:t.value;Store.set("listrows",r.id,{v,name:String(v.find(x=>x!=="")??"")});return later()}
  if(d.act2==="colname"||d.act2==="coltype"){const l=Store.get("lists",S.list),c=[...l.cols],[n,y]=c[+d.i].split("|");const nn=d.act2==="colname"?t.value.replace(/\|/g," ").trim():n;if(!nn){t.value=n;return toast("A column needs a name.")}c[+d.i]=nn+"|"+(d.act2==="coltype"?t.value:y);Store.set("lists",l.id,{cols:c});return later()}
  if(d.act2==="qstep"){S.qstep=+t.value;return render()}
- if(d.act2==="readfile"){S.err={};S.imp=null;const f=t.files[0];if(f)try{if(f.size>2e7)throw Error("This file is too large.");S.imp=readBackup(await f.text())}catch(x){S.err={form:x.message}}return render()}
+ if(d.act2==="readfile"){S.err={};S.imp=null;const f=t.files[0];if(f)try{if(f.size>4e6)throw Error("This backup is larger than 4 MB and may exceed browser storage limits. Use a smaller backup.");S.imp=readBackup(await f.text())}catch(x){S.err={form:x.message}}return render()}
  if(d.act2==="goalcount"){const l=Store.rows("goals"),n=+t.value;if(!n)return render();for(let i=l.length;i<n;i++)Store.add("goals",{year:""});for(let i=l.length-1;i>=n&&!l[i].name;i--)Store.del("goals",l[i].id);if(Store.rows("goals").length>n)toast("Named goals are kept. Use × to remove one.");return render()}
  if(d.starter){Store.db.starters[d.starter]=t.value.split("\n").map(x=>x.trim()).filter(Boolean);Store.save();return toast("List saved")}
  if(d.qe){const q=Store.db.questions.find(x=>x.id===d.id);if(d.qe==="req")q.req=t.checked?1:0;else if(d.qe==="text"){if(!t.value.trim()){t.value=q.text;return toast("A question cannot be empty.")}q.text=t.value.trim()}else{const c=t.value.split(",").map(x=>x.trim()).filter(Boolean);if(c.length<2){t.value=arr(q.choices).join(", ");return toast("Keep at least two choices.")}q.choices=[...new Set(c)]}Store.save();return}
@@ -1677,8 +1678,8 @@ function goalTrend(g){
  if(!hasNum(g))return"";const rows=arr(g.hist).map(s=>{const[d,v]=String(s).split("|");return parse(d)&&Number.isFinite(+v)?{date:d,val:+v}:null}).filter(Boolean).sort((a,b)=>a.date<b.date?-1:1);
  if(rows.length<2)return`<p class="sub" style="margin-top:8px">Update "Now at" on two or more days to see your trend chart.</p>`;
  return`<h5 style="margin-top:12px">Progress trend</h5>${lineChart(rows,"val",g.unit||"",+g.target||0)}`}
-function saveTimerState(){try{if(TM.run||TM.spent>0||TM.name)localStorage.setItem("theapp.tm",JSON.stringify({name:TM.name,task:TM.task,goal:TM.goal,leaf:TM.leaf,total:TM.total,spent:TM.spent,saved:TM.saved,run:!!TM.run,at:TM.at||Date.now()}));else localStorage.removeItem("theapp.tm")}catch(e){}}
-function restoreTimerState(){try{const raw=localStorage.getItem("theapp.tm");if(!raw)return;const s=JSON.parse(raw);if(!s||!s.total)return;Object.assign(TM,{name:s.name||"",task:s.task||"",goal:s.goal||"",leaf:s.leaf||"",total:+s.total||3600,spent:+s.spent||0,saved:+s.saved||0});if(s.run){const elapsed=Math.floor((Date.now()-(+s.at||Date.now()))/1000);TM.spent=Math.min(TM.total,TM.spent+Math.max(0,elapsed));TM.left=Math.max(0,TM.total-TM.spent);if(TM.left>0)startTimer()}else TM.left=Math.max(0,TM.total-TM.spent)}catch(e){}}
+function saveTimerState(){try{if(me&&(TM.run||TM.spent>0||TM.name))localStorage.setItem("theapp.tm",JSON.stringify({user:me.id,name:TM.name,task:TM.task,goal:TM.goal,leaf:TM.leaf,total:TM.total,spent:TM.spent,saved:TM.saved,run:!!TM.run,at:TM.at||Date.now()}));else localStorage.removeItem("theapp.tm")}catch(e){}}
+function restoreTimerState(){try{const raw=localStorage.getItem("theapp.tm");if(!raw)return;const s=JSON.parse(raw);if(!s||!s.total||!me||s.user!==me.id)return;Object.assign(TM,{name:s.name||"",task:s.task||"",goal:s.goal||"",leaf:s.leaf||"",total:+s.total||3600,spent:+s.spent||0,saved:+s.saved||0});if(s.run){const elapsed=Math.floor((Date.now()-(+s.at||Date.now()))/1000);TM.spent=Math.min(TM.total,TM.spent+Math.max(0,elapsed));TM.left=Math.max(0,TM.total-TM.spent);if(TM.left>0)startTimer()}else TM.left=Math.max(0,TM.total-TM.spent)}catch(e){}}
 function cmdkItems(){
  const q=String(S.cmdq||"").trim().toLowerCase(),L=[];
  [["Go to Dashboard","page","Dashboard","Home"],["Go to All areas","page","All areas","Areas"],["Go to Money","page","Money","Finance"],["Go to Money Forecast","msec","forecast","Finance"],["Go to Routine & Special days","page","Routine","Schedule"],["Go to Roadmap","page","Roadmap","Goals"],["Go to Reviews","page","Reviews","Reflect"],["Go to Weekly summary","summary",key(monday(today())),"Reflect"],["Go to Patterns","page","Patterns","Insights"],["Go to Unfinished","page","Unfinished","Archive"],["Go to Settings","set","1","App"],["Calendar sync (Preview)","set","sync","GAS"],["Toggle Dark / Light mode","flip","","Theme"],["Download backup","export","","Data"]].forEach(([t,a,v,g])=>L.push([t,a,v,g]));
