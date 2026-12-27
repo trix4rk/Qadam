@@ -40,6 +40,26 @@ export async function cloudSignIn(email, password) {
   return data;
 }
 
+export async function cloudVerifySignupCode(email, token) {
+  if (!supabase) throw new Error("Cloud database not configured.");
+  const { data, error } = await supabase.auth.verifyOtp({
+    email: String(email || "").trim().toLowerCase(),
+    token: String(token || "").trim(),
+    type: "signup",
+  });
+  if (error) throw new Error(error.message);
+  return data;
+}
+
+export async function cloudResendSignupCode(email) {
+  if (!supabase) throw new Error("Cloud database not configured.");
+  const { error } = await supabase.auth.resend({
+    type: "signup",
+    email: String(email || "").trim().toLowerCase(),
+  });
+  if (error) throw new Error(error.message);
+}
+
 export async function cloudSignOut() {
   if (!supabase) return;
   await supabase.auth.signOut().catch(() => {});

@@ -1,4 +1,4 @@
-import { cloudEnabled, cloudGetSession, cloudSignUp, cloudSignIn, cloudSignOut, cloudResetPassword, cloudUpdatePassword, cloudLogConsent, cloudLoadUserData, cloudSaveSnapshot, cloudDeleteUserData, cloudSubscribe, cloudUnsubscribe, cloudLatestStamp, setLastCloudStamp } from "./cloudAdapter.js";
+import { cloudEnabled, cloudGetSession, cloudSignUp, cloudSignIn, cloudVerifySignupCode, cloudResendSignupCode, cloudSignOut, cloudResetPassword, cloudUpdatePassword, cloudLogConsent, cloudLoadUserData, cloudSaveSnapshot, cloudDeleteUserData, cloudSubscribe, cloudUnsubscribe, cloudLatestStamp, setLastCloudStamp } from "./cloudAdapter.js";
 export function startQadam() {
 "use strict";
 /* ===== 1. Small helpers ===== */
@@ -450,6 +450,7 @@ const GATE={
  welcome:()=>home(S.auth||(Store.db.users.length?"login":"signup")),
  login:()=>home("login"),
  forgot:()=>`<form class="clay card" data-form="forgot">${gateSky(1410,"mill")}<h1>Reset password</h1><p class="sub">${cloudEnabled()?"Enter your email and we will send you a password reset link.":"The final app will email you a code. This preview cannot send email, so you can set a new password directly."}</p>${inp("l-mail","Email","email","username")}${cloudEnabled()?"":inp("l-pass","New password","password","new-password")+inp("l-pass2","Type it again","password","new-password")}${errLine()}<div class="stack"><button class="btn">${cloudEnabled()?"Send reset link":"Set new password"}</button></div><div class="acts"><button type="button" class="link" data-act="go" data-v="login">Back</button></div></form>`,
+ verify:()=>`<form class="clay card" data-form="verify" novalidate>${gateSky(sunOf(nowDay()).R+20,"road")}<h1>Check your email</h1><p class="sub">We sent a verification code to <b>${esc(S.verifyEmail||"")}</b>. Enter it below to activate your account.</p><div class="q"><label class="lb" for="v-code">Verification code</label><input id="v-code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="Enter code from email" style="width:100%;font-size:20px;letter-spacing:.22em;text-align:center" required></div>${errLine()}<div class="stack"><button class="btn">Verify &amp; continue</button></div><div class="acts" style="justify-content:space-between"><button type="button" class="link" data-act="resendcode">Resend code</button><button type="button" class="link" data-act="go" data-v="login">Back to sign in</button></div></form>`,
  restore:()=>`<form class="clay card" data-form="restore">${gateSky(600,"homes")}<h1>Restore a backup</h1><p class="sub">Choose the file you exported from this app.</p><div class="q"><label class="lb" for="r-file">Backup file</label><input id="r-file" type="file" accept=".json,application/json" data-act2="readfile" style="max-width:100%"></div>${S.imp?impInfo()+`<p class="sub" style="margin-top:8px">Set a new password. Backups do not contain passwords.</p>${inp("l-pass","New password","password","new-password")}${inp("l-pass2","Type it again","password","new-password")}`:""}${errLine()}<div class="stack"><button class="btn" ${S.imp?"":"disabled"}>Restore</button></div><div class="acts"><button type="button" class="link" data-act="go" data-v="welcome">Back</button></div></form>`,
  signup(){
   if(!me)return home("signup");
@@ -835,6 +836,19 @@ const FORM={
  async forgot(){
   if(cloudEnabled()){await cloudResetPassword($("#l-mail").value);S.screen="login";S.err={};toast("Password reset link sent to your email.");return}
   const u=findUser($("#l-mail").value),p=newPass();if(!u)throw Error("No account with this email in this browser.");u.salt=newSalt();u.pass=await scramble(p,u.salt);u.tries=0;u.until=0;Store.save();S.screen="login";S.err={};toast("Password changed. Sign in with the new one.")},
+ async verify(){
+  const code=String(($("#v-code")||{}).value||"").trim(),em=S.verifyEmail;
+  if(!em)throw Error("No email pending verification. Please sign up again.");
+  if(!/^\d{6,10}$/.test(code))throw Error("Enter the numeric verification code from your email.");
+  const data=await cloudVerifySignupCode(em,code);
+  if(!data||!data.user)throw Error("Could not verify code. Check the digits and try again.");
+  const meta=S.verifyMeta||{};
+  if(meta.pin)await setPinForUser(data.user.id,meta.pin,{id:data.user.id,email:em,name:meta.name||em.split("@")[0]});
+  await cloudLogConsent(data.user.id,"core_app","v1",true);
+  const cd=await cloudLoadUserData(data.user.id);
+  me=hydrateCloudUser(data.user,cd);firstData();
+  S.verifyEmail="";S.verifyMeta=null;session.set(me.id,true);S.screen="signup";startRealtimeSync();Store.save();
+  toast("Email verified! Let's finish setting up your plan.")},
  async restore(){if(!S.imp)return;const i=S.imp,p=newPass();if(findUser(i.user.email))throw Error("This email already has an account here. Sign in, then use Settings, Backup, Import.");const u=await createUser(String(i.user.name),i.user.email,p);me=u;putBackup(i);S.imp=null;enter(u,true);toast("Backup restored.")},
  async step(){
   if(!me){const d=S.draft,E=S.err={};if(!String(d.name||"").trim())E.name="Enter your name.";if(!okMail(mail(d.email)))E.email="Enter a valid email.";else if(!cloudEnabled()&&findUser(d.email))E.email="This email already has an account. Go back and sign in.";
@@ -843,7 +857,7 @@ const FORM={
    if(cloudEnabled()){
     const data=await cloudSignUp(d.name,d.email,d.password);
     if(chosenPin&&data.user){await setPinForUser(data.user.id,chosenPin,{id:data.user.id,email:mail(d.email),name:d.name.trim()})}
-    if(!data.session){S.draft={};S.screen="login";toast("Account created! Check your email to confirm, then sign in.");return}
+    if(!data.session){S.verifyEmail=mail(d.email);S.verifyMeta={name:d.name.trim(),pin:chosenPin};S.draft={};S.screen="verify";S.err={};toast("Verification code sent to your email.");return}
     await cloudLogConsent(data.user.id,"core_app","v1",true);
     const cd=await cloudLoadUserData(data.user.id);
     me=hydrateCloudUser(data.user,cd);firstData();Store.db.questions.filter(q=>q.step===0&&!q.lock&&d[q.id]!==undefined).forEach(q=>setAns(q.id,d[q.id]));S.draft={};session.set(me.id,true);S.screen="signup";startRealtimeSync();Store.save();return}
@@ -1814,6 +1828,7 @@ function dpdpSettings(){
 document.addEventListener("change",e=>{const t=e.target;if(t.dataset.act2==="nominee"){setAns(t.dataset.v,t.value.trim());toast("Nominee saved")}});
 Object.assign(ACT,{
  consent(v){const next=ans(v)==="Yes"?"No":"Yes";setAns(v,next);if(cloudEnabled()&&me&&me.cloud)cloudLogConsent(me.id,v,"v1",next==="Yes");toast("Privacy preference updated")},
+ resendcode(){if(!S.verifyEmail)return;cloudResendSignupCode(S.verifyEmail).then(()=>toast("New code sent to "+S.verifyEmail)).catch(e=>toast(e.message||"Could not resend code"));return 1},
  togglepinlogin(){S.pinLogin=!S.pinLogin;S.pinBuf="";S.pinErr=""},
  pinlock(){if(!hasPin())return;S.pop=null;S.pinLocked=true;S.pinBuf="";S.pinErr=""},
  pinrm(){savePin(null);S.pinLocked=false;toast("PIN removed")},
