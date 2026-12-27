@@ -1,0 +1,182 @@
+import { supabase, isCloudEnabled } from "./supabaseClient.js";
+
+const ACTIVE_TABLES = [
+  "areas", "goals", "milestones", "tasks", "habits", "challenges",
+  "payments", "reviews", "timelog", "unfinished", "routines", "blocks",
+  "special", "entries", "funds", "lists", "listrows", "checkins",
+  "tight", "qada", "body",
+];
+
+export const cloudEnabled = () => isCloudEnabled();
+
+export async function cloudGetSession() {
+  if (!supabase) return null;
+  const { data, error } = await supabase.auth.getSession();
+  if (error) return null;
+  return data?.session || null;
+}
+
+export async function cloudSignUp(name, email, password) {
+  if (!supabase) throw new Error("Cloud database not configured.");
+  const { data, error } = await supabase.auth.signUp({
+    email: String(email || "").trim().toLowerCase(),
+    password,
+    options: { data: { name: String(name || "").trim() } },
+  });
+  if (error) throw new Error(error.message);
+  return data;
+}
+
+export async function cloudSignIn(email, password) {
+  if (!supabase) throw new Error("Cloud database not configured.");
+  const { data, error } = await supabase.auth.signInWithPassword({
+    email: String(email || "").trim().toLowerCase(),
+    password,
+  });
+  if (error) throw new Error(error.message);
+  return data;
+}
+
+export async function cloudSignOut() {
+  if (!supabase) return;
+  await supabase.auth.signOut().catch(() => {});
+}
+
+export async function cloudResetPassword(email) {
+  if (!supabase) throw new Error("Cloud database not configured.");
+  const { error } = await supabase.auth.resetPasswordForEmail(
+    String(email || "").trim().toLowerCase(),
+    { redirectTo: window.location.origin }
+  );
+  if (error) throw new Error(error.message);
+}
+
+export async function cloudUpdatePassword(newPassword) {
+  if (!supabase) throw new Error("Cloud database not configured.");
+  const { error } = await supabase.auth.updateUser({ password: newPassword });
+  if (error) throw new Error(error.message);
+}
+
+export async function cloudLogConsent(userId, purpose, noticeVersion, granted = true) {
+  if (!supabase || !userId) return;
+  try {
+    await supabase.from("consent_logs").insert({
+      user_id: userId,
+      purpose,
+      notice_version: noticeVersion,
+      granted,
+    });
+  } catch {
+    // Non-blocking audit log
+  }
+}
+
+export async function cloudLoadUserData(userId) {
+  if (!supabase || !userId) return null;
+
+  const [profRes, ansRes, logsRes, recRes, cfgRes] = await Promise.all([
+    supabase.from("profiles").select("*").eq("id", userId).maybeSingle(),
+    supabase.from("user_answers").select("data").eq("user_id", userId).maybeSingle(),
+    supabase.from("daily_logs").select("log_date,data").eq("user_id", userId),
+    supabase.from("qadam_records").select("table_name,id,data,deleted_at,created_at,updated_at").eq("user_id", userId),
+    supabase.from("owner_config").select("key,data"),
+  ]);
+
+  if (profRes.error) throw new Error(profRes.error.message);
+
+  const profile = profRes.data || null;
+  const answers = (ansRes.data && ansRes.data.data) || {};
+  const log = {};
+  (logsRes.data || []).forEach((row) => {
+    if (row.log_date) log[row.log_date] = row.data || {};
+  });
+
+  const rows = Object.fromEntries(ACTIVE_TABLES.map((t) => [t, []]));
+  (recRes.data || []).forEach((r) => {
+    if (!rows[r.table_name]) rows[r.table_name] = [];
+    const obj = { ...(r.data || {}), id: r.id, user: userId };
+    if (r.deleted_at) obj.deleted = r.deleted_at;
+    if (r.created_at && !obj.created) obj.created = r.created_at;
+    if (r.updated_at) obj.updated = r.updated_at;
+    rows[r.table_name].push(obj);
+  });
+
+  const config = {};
+  (cfgRes.data || []).forEach((c) => {
+    config[c.key] = c.data;
+  });
+
+  return { profile, answers, log, rows, config };
+}
+
+export async function cloudSaveSnapshot(userId, db, me) {
+  if (!supabase || !userId || !db || !me) return false;
+
+  // 1. Save profile metadata
+  await supabase.from("profiles").update({
+    name: me.name || "",
+    setup: Boolean(me.setup),
+    step: Number(me.step) || 1,
+    steps_done: Array.isArray(me.stepsDone) ? me.stepsDone : [0],
+    hidden: Array.isArray(me.hidden) ? me.hidden : [],
+    backup_at: me.backup || null,
+    timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "Asia/Kolkata",
+  }).eq("id", userId);
+
+  // 2. Save user answers
+  await supabase.from("user_answers").upsert({
+    user_id: userId,
+    data: db.answers?.[userId] || {},
+  });
+
+  // 3. Upsert daily logs (batch in chunks of 100)
+  const userLogs = db.log?.[userId] || {};
+  const logRows = Object.entries(userLogs).map(([log_date, data]) => ({
+    user_id: userId,
+    log_date,
+    data: data || {},
+  }));
+  for (let i = 0; i < logRows.length; i += 100) {
+    await supabase.from("daily_logs").upsert(logRows.slice(i, i + 100));
+  }
+
+  // 4. Upsert active table records (batch in chunks of 100)
+  const recordRows = [];
+  for (const t of ACTIVE_TABLES) {
+    const list = (db.rows?.[t] || []).filter((r) => r && r.user === userId && r.id);
+    for (const r of list) {
+      const { id, user, deleted, ...rest } = r;
+      recordRows.push({
+        user_id: userId,
+        table_name: t,
+        id: String(id),
+        data: rest,
+        gcal_event_id: rest.gcalEventId || null,
+        deleted_at: deleted || null,
+      });
+    }
+  }
+  for (let i = 0; i < recordRows.length; i += 100) {
+    await supabase.from("qadam_records").upsert(recordRows.slice(i, i + 100));
+  }
+
+  // 5. Owners also sync global questions/starters config
+  if (me.role === "owner") {
+    await supabase.from("owner_config").upsert([
+      { key: "starters", data: db.starters || {} },
+      { key: "questions", data: (db.questions || []).filter((q) => q.by === "all") },
+    ]);
+  }
+
+  return true;
+}
+
+export async function cloudDeleteUserData(userId) {
+  if (!supabase || !userId) return;
+  await Promise.all([
+    supabase.from("qadam_records").delete().eq("user_id", userId),
+    supabase.from("user_answers").delete().eq("user_id", userId),
+    supabase.from("daily_logs").delete().eq("user_id", userId),
+    supabase.from("push_subscriptions").delete().eq("user_id", userId),
+  ]);
+}

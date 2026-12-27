@@ -205,6 +205,19 @@ h5{font-size:13px;font-weight:600;margin:14px 0 4px}h5:first-child{margin-top:0}
 .tm-pre{display:flex;gap:5px;flex-wrap:wrap;justify-content:center;margin-top:4px}.tm-pre button{padding:3px 9px;border-radius:99px;font-size:12px;background:#ffffff24;color:#fff}.tm-pre button:hover{background:#ffffff3b}
 .syncpill{display:inline-flex;align-items:center;gap:5px;font-size:12px;padding:3px 9px;border-radius:99px;background:rgb(var(--t));color:var(--et2)}
 .gspark{display:inline-flex;gap:2px;margin-left:6px;vertical-align:middle}.gspark i{width:6px;height:6px;border-radius:50%;background:rgb(var(--l)/.22)}.gspark i.on{background:var(--bar)}
+/* 4-digit PIN quick login lock screen + privacy blur */
+.app.pin-blur{filter:blur(18px);pointer-events:none;user-select:none}
+.pinlock{position:fixed;inset:0;z-index:200;display:grid;place-items:center;padding:20px;background:rgb(var(--p)/.72);backdrop-filter:blur(14px)}
+.pincard{width:min(330px,100%);padding:28px 24px 22px;border-radius:28px;background:rgb(var(--s));box-shadow:0 24px 64px rgb(var(--d)/.38),inset 0 0 0 1px var(--line);text-align:center}
+.pincard h2{font-size:21px;margin:8px 0 4px}.pincard .sub{margin-bottom:16px}.pincard .mark{margin:0 auto 10px}
+.pindots{display:flex;justify-content:center;gap:14px;margin:14px 0 18px}
+.pindots i{width:14px;height:14px;border-radius:50%;border:2px solid var(--et);transition:background-color .14s,transform .14s}
+.pindots i.on{background:var(--e);transform:scale(1.12)}
+.pinkeys{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;max-width:250px;margin:0 auto 14px}
+.pinkeys button{height:54px;border-radius:16px;font-size:20px;font-weight:600;background:rgb(var(--t));color:var(--ink);transition:transform .1s,background-color .15s}
+.pinkeys button:hover{background:var(--e);color:#fff}.pinkeys button:active{transform:scale(.94)}
+.pinkeys button.ghost{background:none;font-size:15px;color:var(--mute)}
+.syncbadge{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:99px;font-size:12px;font-weight:500;background:rgb(var(--t));color:var(--et2)}
 .dark #bg{background:linear-gradient(150deg,#16201b,#0d1411)}.dark #bg i:nth-child(1){opacity:.42}.dark #bg i:nth-child(2){background:#2c4a3d;opacity:.5}.dark #bg i:nth-child(3){opacity:.13}.dark #bg i:nth-child(4){background:#33463d;opacity:.4}
 .dark body:has(.home) #bg i{opacity:.22}.dark .pbar{background:rgb(var(--l)/.2)}.dark .stat:first-child{background:linear-gradient(145deg,rgb(var(--t)/.9),rgb(var(--t)/.6))}.dark .stairs li:last-child .x{color:inherit}
 /* check-in, tight day, year map, weekly summary */

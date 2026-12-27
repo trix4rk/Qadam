@@ -1,3 +1,4 @@
+import { cloudEnabled, cloudGetSession, cloudSignUp, cloudSignIn, cloudSignOut, cloudResetPassword, cloudUpdatePassword, cloudLogConsent, cloudLoadUserData, cloudSaveSnapshot, cloudDeleteUserData } from "./cloudAdapter.js";
 export function startQadam() {
 "use strict";
 /* ===== 1. Small helpers ===== */
@@ -121,7 +122,7 @@ const Store={
   QUESTIONS.forEach(q=>{if(!this.db.questions.some(x=>x.id===q.id))this.db.questions.push({...q})})},
  rev:0,
  save(){this.rev++;this.state="saving";stateText();clearTimeout(this.timer);this.timer=setTimeout(()=>this.flush(),150)},
- async flush(){clearTimeout(this.timer);if(this.state==="saved")return;try{await adapter.save(this.db);this.state="saved"}catch(e){this.state="failed"}stateText()},
+ async flush(){clearTimeout(this.timer);if(this.state==="saved")return;try{await adapter.save(this.db);if(cloudEnabled()&&me&&me.cloud){await cloudSaveSnapshot(me.id,this.db,me)}this.state="saved"}catch(e){this.state=cloudEnabled()&&me&&me.cloud?"offline":"failed"}stateText()},
  rows(t){return this.db.rows[t].filter(r=>r.user===me.id&&!r.deleted)},
  get(t,id){return this.db.rows[t].find(r=>r.id===id&&r.user===me.id)},
  add(t,o){const n=new Date().toISOString(),r={id:newId(),user:me.id,created:n,updated:n,name:"",...o};this.db.rows[t].push(r);this.save();return r},
@@ -631,7 +632,7 @@ const VIEW={
   else if(S.set==="care"){t="App care";const e=arr(Store.db.errors);b=R("Accounts in this browser",Store.db.users.length)+R("Active questions",Store.db.questions.filter(q=>q.active).length)+R("Space used",Math.ceil(JSON.stringify(Store.db).length/1024)+" KB")+`<h4 style="margin-top:14px">Recent errors</h4>`+(e.length?e.slice().reverse().map(x=>R(esc(x.m),esc(x.t))).join("")+`<div class="acts"><button type="button" class="btn2" data-act="clearerr">Clear the list</button></div>`:none("No errors recorded."))}
   else if(S.set==="bin"){t="Bin";const D=TABLES.flatMap(tb=>Store.db.rows[tb].filter(r=>r.user===me.id&&r.deleted&&(!r.ended||r.binned)&&(r.name||tb==="listrows")).map(r=>({tb,r}))).sort((a,b)=>a.r.deleted<b.r.deleted?1:-1);b=`<p class="sub">Deleted items stay here for 30 days.</p>`+(D.map(({tb,r})=>`<div class="it"><span>${esc(r.name||arr(r.v)[0]||"List row")}<small>${{goals:"Goal",milestones:"Milestone",tasks:"Task",habits:"Habit",challenges:"Challenge",payments:"Money item",entries:"Money entry",funds:"Fund",lists:"List",listrows:"List row",routines:"Routine",blocks:"Time block",areas:"Area",unfinished:"Unfinished",timelog:"Focus time",body:"Weight entry",special:"Special day"}[tb]||tb} · deleted ${show(new Date(r.deleted),{day:"numeric",month:"short"})}</small></span><button type="button" class="btn2" data-act="undel" data-t="${tb}" data-id="${esc(r.id)}">Put back</button></div>`).join("")||none("The bin is empty."))}
   else if(S.set==="backup"){t="Backup";b=`<div class="q"><span class="lb">Export</span><p class="help">Downloads all your entries as one file. It does not contain your password.</p><p class="help"><b>${lastBackup()}</b></p><button type="button" class="btn" data-act="export">Download backup</button></div><div class="q"><label class="lb" for="r-file">Import</label><p class="help">Replaces your present entries with those in the file. You see the details before anything changes.</p><input id="r-file" type="file" accept=".json,application/json" data-act2="readfile" style="max-width:100%">${errLine()}${S.imp?impInfo()+`<div class="acts"><button type="button" class="btn" data-act="import">Replace my entries</button><button type="button" class="btn2" data-act="impno">Cancel</button></div>`:""}</div>`}
-  else{t="Account";b=R("Name",esc(me.name))+R("Email",esc(me.email))+R("Role",realO?(S.viewAsUser?"Owner (viewing as Member)":"Owner"):"User")+(realO?`<div class="q"><span class="lb">Member preview</span><p class="help">See the app exactly as a regular member sees it (hides Owner tools).</p><button type="button" class="pill" data-act="viewas" aria-pressed="${!!S.viewAsUser}">${S.viewAsUser?"Viewing as member":"Switch to member view"}</button></div>`:"")+(tester()?R("Test access",start()<planStart()?"Open since "+show(start())+". The plan still starts "+show(planStart()):"On"):"")+`<div class="q"><span class="lb">Look</span><p class="help">Kept on this device.</p><div class="chips">${LOOKS.map(x=>`<button type="button" class="pill" data-act="look" data-v="${x}" aria-pressed="${look()===x}">${x}</button>`).join("")}</div></div><div class="q"><span class="lb">Animations</span><div class="chips">${["On","Off"].map(x=>`<button type="button" class="pill" data-act="motion" data-v="${x}" aria-pressed="${(ans("motion")||"On")===x}">${x}</button>`).join("")}</div></div>`+`<form data-form="name" class="q"><label class="lb" for="ac-name">Change name</label><div class="pwd"><input type="text" id="ac-name" maxlength="80" value="${esc(me.name)}" required><button class="btn2">Save</button></div></form><form data-form="pass" class="q"><span class="lb">Change password</span><div class="pwd"><input type="password" id="p-old" placeholder="Present password" aria-label="Present password" autocomplete="current-password" required><input type="password" id="l-pass" placeholder="New password" aria-label="New password" autocomplete="new-password" required><input type="password" id="l-pass2" placeholder="Type it again" aria-label="Type the new password again" autocomplete="new-password" required><button class="btn2">Save</button></div>${errLine()}</form><div class="q"><button type="button" class="btn2" data-act="signout">Sign out</button></div><form data-form="delacc" class="q"><span class="lb danger">Delete account</span><p class="help">Deletes your account and every entry from this browser. Download a backup first. Type DELETE to confirm.</p><div class="pwd"><input type="text" id="d-word" aria-label="Type DELETE" autocomplete="off"><button class="btn2 danger">Delete my account</button></div>${S.err.del?`<p class="err">${S.err.del}</p>`:""}</form>`}
+  else{t="Account";b=R("Name",esc(me.name))+R("Email",esc(me.email))+R("Role",realO?(S.viewAsUser?"Owner (viewing as Member)":"Owner"):"User")+R("Cloud sync",cloudEnabled()?`<span class="syncbadge">Connected · Supabase</span>`:`<span class="tag">Local preview</span>`)+(realO?`<div class="q"><span class="lb">Member preview</span><p class="help">See the app exactly as a regular member sees it (hides Owner tools).</p><button type="button" class="pill" data-act="viewas" aria-pressed="${!!S.viewAsUser}">${S.viewAsUser?"Viewing as member":"Switch to member view"}</button></div>`:"")+(tester()?R("Test access",start()<planStart()?"Open since "+show(start())+". The plan still starts "+show(planStart()):"On"):"")+pinSettings()+`<div class="q"><span class="lb">Look</span><p class="help">Kept on this device.</p><div class="chips">${LOOKS.map(x=>`<button type="button" class="pill" data-act="look" data-v="${x}" aria-pressed="${look()===x}">${x}</button>`).join("")}</div></div><div class="q"><span class="lb">Animations</span><div class="chips">${["On","Off"].map(x=>`<button type="button" class="pill" data-act="motion" data-v="${x}" aria-pressed="${(ans("motion")||"On")===x}">${x}</button>`).join("")}</div></div>`+`<form data-form="name" class="q"><label class="lb" for="ac-name">Change name</label><div class="pwd"><input type="text" id="ac-name" maxlength="80" value="${esc(me.name)}" required><button class="btn2">Save</button></div></form><form data-form="pass" class="q"><span class="lb">Change password</span><div class="pwd"><input type="password" id="p-old" placeholder="Present password" aria-label="Present password" autocomplete="current-password" required><input type="password" id="l-pass" placeholder="New password" aria-label="New password" autocomplete="new-password" required><input type="password" id="l-pass2" placeholder="Type it again" aria-label="Type the new password again" autocomplete="new-password" required><button class="btn2">Save</button></div>${errLine()}</form><div class="q"><button type="button" class="btn2" data-act="signout">Sign out</button></div><form data-form="delacc" class="q"><span class="lb danger">Delete account</span><p class="help">Deletes your account and every entry${cloudEnabled()?" from the cloud and this browser":" from this browser"}. Download a backup first. Type DELETE to confirm.</p><div class="pwd"><input type="text" id="d-word" aria-label="Type DELETE" autocomplete="off"><button class="btn2 danger">Delete my account</button></div>${S.err.del?`<p class="err">${S.err.del}</p>`:""}</form>`}
   return["minmax(0,1fr)",side+C("c9",t,b,{id:"setbody",foot:f})]}};
 function qEditor(o){
  const qs=Store.db.questions.filter(q=>q.step===S.qstep&&(q.by==="all"||q.by===me.id)).sort((a,b)=>a.order-b.order),on=qs.filter(q=>q.active),off=qs.filter(q=>!q.active);
@@ -690,7 +691,7 @@ function shell(){
  const gA=(T("goals").find(x=>x.id===S.goal)||{}).area;
  const moneyA=areas().find(a=>/^money$/i.test(a.name));
  let[rows,html]=(VIEW[P]||VIEW.Dashboard)();if(dash){rows=(S.mode==="Day"?"max-content ":"auto ")+rows;html=S.mode==="Day"?html.replace("<!--prog-->",()=>strip(S.sel)):strip(S.sel)+html}
- return`<div class="app"><aside><div class="hi">Hi, ${esc(me.name.split(" ")[0])}!</div><small class="role">${esc(ans("role")||"")}</small><nav id="side" aria-label="Main"><i class="slide" aria-hidden="true"></i>${nb(dash,"home","","home","Dashboard")}${pins.map(a=>nb(moneyA&&a.id===moneyA.id?P==="Money"||P==="Area"&&S.area===a.id:["Area","Lists"].includes(P)&&S.area===a.id||P==="Goal"&&gA===a.id,"area",a.id,areaIcon(a.name),a.name)).join("")}${nb(P==="All areas"||["Area","Lists"].includes(P)&&!pins.some(a=>a.id===S.area)||P==="Goal"&&!pins.some(a=>a.id===gA),"page","All areas","grid","All areas")}${nb(["Routine","Prayer record"].includes(P),"page","Routine","clock","Routine")}${nb(P==="Roadmap","page","Roadmap","map","Roadmap")}${nb(["Reviews","Weekly summary","Patterns"].includes(P),"page","Reviews","check","Reviews")}${nb(P==="Unfinished","page","Unfinished","fire","Unfinished")}${nb(P==="Settings","page","Settings","gear","Settings")}</nav>${innerWidth>760?focusBar():""}<div class="note"><b>${g?y+" goal":"Your plan"}</b><br>${esc(g?g.name:planStart().getFullYear()+" to "+end().getFullYear())}</div></aside>
+ return`<div class="app${S.pinLocked?" pin-blur":""}"><aside><div class="hi">Hi, ${esc(me.name.split(" ")[0])}!</div><small class="role">${esc(ans("role")||"")}</small><nav id="side" aria-label="Main"><i class="slide" aria-hidden="true"></i>${nb(dash,"home","","home","Dashboard")}${pins.map(a=>nb(moneyA&&a.id===moneyA.id?P==="Money"||P==="Area"&&S.area===a.id:["Area","Lists"].includes(P)&&S.area===a.id||P==="Goal"&&gA===a.id,"area",a.id,areaIcon(a.name),a.name)).join("")}${nb(P==="All areas"||["Area","Lists"].includes(P)&&!pins.some(a=>a.id===S.area)||P==="Goal"&&!pins.some(a=>a.id===gA),"page","All areas","grid","All areas")}${nb(["Routine","Prayer record"].includes(P),"page","Routine","clock","Routine")}${nb(P==="Roadmap","page","Roadmap","map","Roadmap")}${nb(["Reviews","Weekly summary","Patterns"].includes(P),"page","Reviews","check","Reviews")}${nb(P==="Unfinished","page","Unfinished","fire","Unfinished")}${nb(P==="Settings","page","Settings","gear","Settings")}</nav>${innerWidth>760?focusBar():""}<div class="note"><b>${g?y+" goal":"Your plan"}</b><br>${esc(g?g.name:planStart().getFullYear()+" to "+end().getFullYear())}</div></aside>
  <main><div class="top ${dash&&S.mode==="Day"?"":"vs "+(sky0().wh?"wh":"ik")}">${dash&&S.mode==="Day"?"":vista(P,dash?"dsh":"")}<div class="tt"><h1>${esc(title())}</h1><time id="now"></time></div><button type="button" id="savestate" data-act="retry" aria-live="polite"></button>
  ${dash?`<div id="pick" style="position:relative"><button id="calbtn" type="button" data-act="pop" data-v="cal" aria-haspopup="dialog" aria-expanded="${S.pop==="cal"}">${ic("cal",17)}<span>${calLabel()}</span></button>${S.pop==="cal"?calPop():""}</div>`:""}
  <div id="searchbox" style="position:relative"><label class="search">${ic("find",17)}<input id="q" type="search" placeholder="Search" aria-label="Search goals, milestones, tasks and areas" value="${esc(S.q||"")}"></label><div id="qpop"></div></div>
@@ -698,7 +699,7 @@ function shell(){
  ${reloadBtn()}
  <button type="button" class="round" data-act="flip" aria-label="${isDark()?"Switch to light mode":"Switch to dark mode"}" title="${isDark()?"Light mode":"Dark mode"}">${isDark()?SUN:MOON}</button>
  <div style="position:relative"><button type="button" class="round" data-act="pop" data-v="bell" aria-label="What is due" aria-expanded="${S.pop==="bell"}">${ic("bell",20)}${dueList().length?'<i class="dot"></i>':""}</button>${S.pop==="bell"?listPop("What is due",dueList(),"Nothing is due."):""}</div>
- <div style="position:relative"><button type="button" class="round" data-act="pop" data-v="prof" aria-label="My account" aria-expanded="${S.pop==="prof"}">${ic("user",20)}</button>${S.pop==="prof"?`<div class="pop" role="dialog" aria-label="My account"><h4>${esc(me.name)}</h4><p class="sub">${esc(me.email)}</p>${[["About me","set","2"],["Account","set","account"],["Backup","set","backup"],["Sign out","signout",""]].map(([t,a,v])=>`<button type="button" class="ln" data-act="${a}" data-v="${v}">${t}</button>`).join("")}</div>`:""}</div></div>
+ <div style="position:relative"><button type="button" class="round" data-act="pop" data-v="prof" aria-label="My account" aria-expanded="${S.pop==="prof"}">${ic("user",20)}</button>${S.pop==="prof"?`<div class="pop" role="dialog" aria-label="My account"><h4>${esc(me.name)}</h4><p class="sub">${esc(me.email)}</p>${[["About me","set","2"],["Account","set","account"],["Backup","set","backup"],...(hasPin()?[["Lock now","pinlock",""]]:[]),["Sign out","signout",""]].map(([t,a,v])=>`<button type="button" class="ln" data-act="${a}" data-v="${v}">${t}</button>`).join("")}</div>`:""}</div></div>
  <div id="tabs" role="group" aria-label="Sections"></div><div id="view" class="${["All areas","Area","Routine","Unfinished"].includes(P)?"sparse":""}" style="grid-template-rows:${rows}">${html}</div></main>${S.edit?taskEditor():""}${S.ci?checkPanel():""}${S.tg?tightPanel():""}${S.cmdk?cmdkPanel():""}${chPanel()}${innerWidth<761?focusBar():""}
  <nav id="bottom" aria-label="Main, phone">${nb(dash&&S.mode==="Day","home","","home","Today")}${nb(dash&&S.mode!=="Day"||P==="Roadmap","plan","","cal","Plan")}${nb(["All areas","Goal","Lists","Area"].includes(P),"page","All areas","grid","Areas")}${nb(P==="Money","page","Money","rupee","Money")}${nb(["More","Reviews","Weekly summary","Patterns","Prayer record","Body","Focus time","Unfinished","Routine"].includes(P)||P==="Settings","page","More","more","More")}</nav></div>`}
 const plusPop=()=>{const d=S.page==="Dashboard"&&S.mode==="Day"?S.sel:today();return`<div class="pop" role="dialog" aria-label="Add"><h4>Add a task</h4><form class="addf" data-form="quick"><input type="text" name="n" maxlength="120" placeholder="What needs doing?" aria-label="Task" required><input type="date" name="d" aria-label="Date" value="${key(d)}" min="${key(start())}" max="${key(end())}" style="flex:1 1 120px"><select name="r" aria-label="Repeat" style="flex:1 1 120px">${opt(REPEAT,REPEAT[0],null)}</select><select name="a" aria-label="Area" style="flex:1 1 120px">${opt(areas().map(a=>[a.id,a.name]),"","No area")}</select><button class="btn">Add</button></form>
@@ -711,7 +712,7 @@ function render(){
  const f=document.activeElement,fk=f&&f!==document.body?["id","name","data-act","data-q","data-t","data-id","data-c","data-v","data-tick","data-d","data-qe","data-act2","data-i","data-dp"].map(k=>f.hasAttribute(k)?`[${k}="${CSS.escape(f.getAttribute(k))}"]`:"").join(""):"";
  const typed=f&&f.matches&&f.matches("input:not([type=checkbox]):not([type=file]),textarea")?f.value:null;let at=null;try{at=typed!==null?f.selectionEnd:null}catch(x){}
  const sc=same?$$(".body,#view,.steps",root).map(e=>e.scrollTop):[];
- if(me&&S.screen==="app"){if(!S.sel||S.sel<start()||S.sel>end())S.sel=today();root.innerHTML=shell()+lists()}
+ if(me&&S.screen==="app"){if(!S.sel||S.sel<start()||S.sel>end())S.sel=today();root.innerHTML=shell()+lists()+(S.pinLocked?pinOverlay():"")}
  else root.innerHTML=`<div class="gate">${flipBtn()}${GATE[S.screen]()}</div>`+(me?lists():`<datalist id="dl-city"></datalist>`);
  if(S.ci||S.tg)document.body.classList.add("held");else document.body.classList.remove("held");
  if(same)$$(".body,#view,.steps",root).forEach((e,i)=>e.scrollTop=sc[i]||0);
@@ -727,7 +728,7 @@ function tabs(){
  const t=$("#tabs");if(!t)return;const small=innerWidth<761,c=$$("#view>[data-tab]"),n=[...new Set(c.map(e=>e.dataset.tab))].filter(Boolean),k=S.page+S.mode;
  if(!small||n.length<2||$("#setnav")){t.innerHTML="";c.forEach(e=>e.classList.remove("off"));return}
  const at=n.includes(S.tab[k])?S.tab[k]:n[0];t.innerHTML=n.map(x=>`<button type="button" data-act="tab" data-v="${esc(x)}" aria-pressed="${x===at}">${esc(x)}</button>`).join("");c.forEach(e=>e.classList.toggle("off",e.dataset.tab!==at))}
-function stateText(){const e=$("#savestate");if(e){e.textContent={saved:"Saved",saving:"Saving",failed:"Not saved. Tap to retry"}[Store.state];e.classList.toggle("danger",Store.state==="failed");e.disabled=Store.state!=="failed"}else if(Store.state==="failed")toast("Not saved. This browser blocked saving.")}
+function stateText(){const e=$("#savestate");if(e){e.textContent={saved:"Saved",saving:"Saving",offline:"Offline (saved locally)",failed:"Not saved. Tap to retry"}[Store.state]||"Saved";e.classList.toggle("danger",Store.state==="failed");e.disabled=!["failed","offline"].includes(Store.state)}else if(Store.state==="failed")toast("Not saved. This browser blocked saving.")}
 let tt=0;function toast(m,undo){const e=$("#toast");e.innerHTML=`<span>${esc(m)}</span>`+(undo?'<button type="button" id="undo">Undo</button>':"");e.hidden=false;if(undo)$("#undo").onclick=()=>{undo();e.hidden=true;render()};clearTimeout(tt);tt=setTimeout(()=>e.hidden=true,undo?8000:4500)}
 
 /* ===== 11. Actions ===== */
@@ -759,7 +760,7 @@ const ACT={
  later(){Store.save();openApp()},
  resume(){S.screen="signup";me.step=setupLeft()[0]||1;S.err={}},
  own(v){S.own=+v},
- signout(){Store.flush();session.clear();stopTimer();try{localStorage.removeItem("theapp.tm")}catch(e){}me=null;S.screen="welcome";S.auth="";S.draft={};S.err={};S.bad={};S.pop=null;S.sel=null;S.rm=null;S.tab={}},
+ signout(){Store.flush();session.clear();stopTimer();if(cloudEnabled())cloudSignOut();try{localStorage.removeItem("theapp.tm")}catch(e){}S.pinLocked=false;S.pinBuf="";me=null;S.screen="welcome";S.auth="";S.draft={};S.err={};S.bad={};S.pop=null;S.sel=null;S.rm=null;S.tab={}},
  home(){goPage("Dashboard");S.mode="Day";S.sel=today()},plan(){goPage("Dashboard");S.mode="Month"},
  page(v){goPage(v);if(v==="Settings"&&innerWidth<761)S.set=S.set||"1"},area(v){if(!v){goPage("All areas");return}const a=T("areas").find(x=>x.id===v);if(a&&/^money$/i.test(a.name))return void goPage("Money");goPage("Area");S.area=v},areapage(v){goPage("Area");S.area=v},goal(v){goPage("Goal");S.goal=v},set(v){goPage("Settings");S.set=v},
  tab(v){S.tab[S.page+S.mode]=v},retry(){Store.save()},
@@ -820,15 +821,30 @@ const ACT={
  tmgo(){TM.run?stopTimer():startTimer()},tmreset(){stopTimer();newTimer({})}};
 const focusRow=(id,c="name")=>setTimeout(()=>{const e=$(`[data-id="${id}"][data-c="${c}"]`);if(e){e.focus();e.scrollIntoView({block:"center"})}});
 const FORM={
- async login(){const u=findUser($("#l-mail").value),p=$("#l-pass").value,keep=$("#l-keep").checked,bad="Email or password is not correct.";
+ async login(){
+  if(cloudEnabled()){
+   const em=mail($("#l-mail").value),pw=$("#l-pass").value,keep=$("#l-keep").checked;
+   const data=await cloudSignIn(em,pw);
+   const cd=await cloudLoadUserData(data.user.id);
+   const u=hydrateCloudUser(data.user,cd);
+   enter(u,keep);return}
+  const u=findUser($("#l-mail").value),p=$("#l-pass").value,keep=$("#l-keep").checked,bad="Email or password is not correct.";
   if(u&&u.until>Date.now())throw Error(`Too many tries. Wait ${plural(Math.ceil((u.until-Date.now())/6e4),"minute")} and try again.`);
   if(!u)throw Error(bad);if(await scramble(p,u.salt)!==u.pass){u.tries=(u.tries||0)+1;if(u.tries>=5){u.until=Date.now()+9e5;u.tries=0}Store.save();throw Error(u.until>Date.now()?"Too many tries. Wait 15 minutes and try again.":bad)}
   u.tries=0;u.until=0;enter(u,keep)},
- async forgot(){const u=findUser($("#l-mail").value),p=newPass();if(!u)throw Error("No account with this email in this browser.");u.salt=newSalt();u.pass=await scramble(p,u.salt);u.tries=0;u.until=0;Store.save();S.screen="login";S.err={};toast("Password changed. Sign in with the new one.")},
+ async forgot(){
+  if(cloudEnabled()){await cloudResetPassword($("#l-mail").value);S.screen="login";S.err={};toast("Password reset link sent to your email.");return}
+  const u=findUser($("#l-mail").value),p=newPass();if(!u)throw Error("No account with this email in this browser.");u.salt=newSalt();u.pass=await scramble(p,u.salt);u.tries=0;u.until=0;Store.save();S.screen="login";S.err={};toast("Password changed. Sign in with the new one.")},
  async restore(){if(!S.imp)return;const i=S.imp,p=newPass();if(findUser(i.user.email))throw Error("This email already has an account here. Sign in, then use Settings, Backup, Import.");const u=await createUser(String(i.user.name),i.user.email,p);me=u;putBackup(i);S.imp=null;enter(u,true);toast("Backup restored.")},
  async step(){
-  if(!me){const d=S.draft,E=S.err={};if(!String(d.name||"").trim())E.name="Enter your name.";if(!okMail(mail(d.email)))E.email="Enter a valid email.";else if(findUser(d.email))E.email="This email already has an account. Go back and sign in.";
+  if(!me){const d=S.draft,E=S.err={};if(!String(d.name||"").trim())E.name="Enter your name.";if(!okMail(mail(d.email)))E.email="Enter a valid email.";else if(!cloudEnabled()&&findUser(d.email))E.email="This email already has an account. Go back and sign in.";
    if(String(d.password||"").length<8)E.password="Use at least 8 characters.";else if(d.password!==d.password2)E.password="The two passwords are not the same.";if(!d.adult)E.adult="You must be 18 or older to use this app.";if(Object.keys(E).length)return;
+   if(cloudEnabled()){
+    const data=await cloudSignUp(d.name,d.email,d.password);
+    if(!data.session){S.draft={};S.screen="login";toast("Account created! Check your email to confirm, then sign in.");return}
+    await cloudLogConsent(data.user.id,"core_app","v1",true);
+    const cd=await cloudLoadUserData(data.user.id);
+    me=hydrateCloudUser(data.user,cd);firstData();Store.db.questions.filter(q=>q.step===0&&!q.lock&&d[q.id]!==undefined).forEach(q=>setAns(q.id,d[q.id]));S.draft={};session.set(me.id,true);S.screen="signup";Store.save();return}
    me=await createUser(d.name,d.email,d.password);firstData();Store.db.questions.filter(q=>q.step===0&&!q.lock&&d[q.id]!==undefined).forEach(q=>setAns(q.id,d[q.id]));S.draft={};session.set(me.id,true);S.screen="signup";Store.save();return}
   if(checkStep(me.step))leaveStep(true);else S.err.form="Please check the marked questions."},
  async task(f){const n=f.n.value.trim();if(!n)return;Store.add("tasks",{name:n,area:f.a.value,level:f.dataset.level,date:f.dataset.date,goal:f.dataset.goal||"",done:false});S.focus=`form[data-level="${f.dataset.level}"] [name=n]`},
@@ -838,8 +854,10 @@ const FORM={
   Store.add("entries",{date:key(d),amount:a,name:f.n.value.trim()||(p?p.name:u?u.name:k==="r"?"Other income":"Other spending"),kind:k==="r"||p&&p.group==="Income"?"Received":k==="f"||p&&p.group==="Saving"?"Saved":"Spent",item:p?id:"",fund:u?u.id:p&&p.fund?p.fund:""});S.pop=null;toast("Added "+money(a))},
  async chg(f){const p=Store.get("payments",f.dataset.id),a=f.a.value,m=f.m.value;if(a==="")return;if((p.from||key(start())).slice(0,7)>=m){Store.set("payments",p.id,{amount:+a})}else{const{id,user,created,updated,deleted,...c}=p,to=p.to||"";Store.set("payments",p.id,{to:monthLast(monthAdd(m,-1))});Store.add("payments",{...c,root:rootOf(p),amount:+a,from:m+"-01",to})}S.chg="";toast(`${p.name}: ${money(+a)} from ${monthName(m)}`)},
  async name(f){const n=$("#ac-name").value.trim();if(!n)return;me.name=n;Store.save();toast("Name changed")},
- async pass(){const o=$("#p-old").value,p=newPass();if(await scramble(o,me.salt)!==me.pass)throw Error("The present password is not correct.");me.salt=newSalt();me.pass=await scramble(p,me.salt);Store.save();S.err={};toast("Password changed")},
- async delacc(){if($("#d-word").value!=="DELETE"){S.err={del:"Type DELETE in capital letters to confirm."};return}const u=me.id,d=Store.db;TABLES.forEach(t=>d.rows[t]=d.rows[t].filter(r=>r.user!==u));delete d.answers[u];delete d.log[u];d.questions=d.questions.filter(q=>q.by!==u);d.users=d.users.filter(x=>x.id!==u);if(d.users.length&&!d.users.some(x=>x.role==="owner"))d.users[0].role="owner";Store.save();ACT.signout();toast("Account deleted")}};
+ async pass(){
+  if(cloudEnabled()){const p=newPass();await cloudUpdatePassword(p);S.err={};toast("Password changed");return}
+  const o=$("#p-old").value,p=newPass();if(await scramble(o,me.salt)!==me.pass)throw Error("The present password is not correct.");me.salt=newSalt();me.pass=await scramble(p,me.salt);Store.save();S.err={};toast("Password changed")},
+ async delacc(){if($("#d-word").value!=="DELETE"){S.err={del:"Type DELETE in capital letters to confirm."};return}const u=me.id,d=Store.db;if(cloudEnabled()&&me.cloud)await cloudDeleteUserData(u);try{localStorage.removeItem("theapp.pin."+u)}catch(e){}TABLES.forEach(t=>d.rows[t]=d.rows[t].filter(r=>r.user!==u));delete d.answers[u];delete d.log[u];d.questions=d.questions.filter(q=>q.by!==u);d.users=d.users.filter(x=>x.id!==u);if(d.users.length&&!d.users.some(x=>x.role==="owner"))d.users[0].role="owner";Store.save();ACT.signout();toast("Account deleted")}};
 const newPass=()=>{const a=$("#l-pass").value,b=$("#l-pass2").value;if(a.length<8)throw Error("Use at least 8 characters.");if(a!==b)throw Error("The two passwords are not the same.");return a};
 function enter(u,keep){me=u;session.set(u.id,keep);S.err={};if(u.setup||u.stepsDone.includes(1))openApp();else S.screen="signup"}
 
@@ -1710,5 +1728,63 @@ const _startTimerOrig=startTimer,_stopTimerOrig=stopTimer,_newTimerOrig=newTimer
 startTimer=function(){_startTimerOrig();saveTimerState()};
 stopTimer=function(){_stopTimerOrig();saveTimerState()};
 newTimer=function(o){_newTimerOrig(o);saveTimerState()};
-(async()=>{await Store.open();const u=Store.db.users.find(x=>x.id===session.get());if(u){me=u;restoreTimerState();if(u.setup||u.stepsDone.includes(1))openApp();else S.screen="signup"}render()})();
+/* ===== Activity 4: Cloud hydration & 4-digit PIN quick login ===== */
+function hydrateCloudUser(authUser,cd){
+ const p=cd&&cd.profile||{};
+ const id=authUser.id;
+ let u=Store.db.users.find(x=>x.id===id);
+ const base={id,name:p.name||authUser.user_metadata?.name||String(authUser.email||"").split("@")[0],email:mail(authUser.email),adult:true,role:p.role||"user",step:Number(p.step)||1,stepsDone:arr(p.steps_done).length?p.steps_done:[0],setup:!!p.setup,hidden:arr(p.hidden),backup:p.backup_at||"",created:p.created_at||new Date().toISOString(),cloud:true};
+ if(u)Object.assign(u,base);else{u=base;Store.db.users.push(u)}
+ if(cd){
+  TABLES.forEach(t=>{if(cd.rows[t]){Store.db.rows[t]=Store.db.rows[t].filter(r=>r.user!==id).concat(cd.rows[t])}});
+  Store.db.answers[id]=cd.answers||{};
+  Store.db.log[id]=cd.log||{};
+  if(cd.config&&cd.config.starters&&Object.keys(cd.config.starters).length)Store.db.starters=cd.config.starters;
+  if(cd.config&&Array.isArray(cd.config.questions)&&cd.config.questions.length){
+   const mineQ=Store.db.questions.filter(q=>q.by!=="all");
+   Store.db.questions=[...cd.config.questions,...mineQ];
+   QUESTIONS.forEach(q=>{if(!Store.db.questions.some(x=>x.id===q.id))Store.db.questions.push({...q})});
+  }
+ }
+ tidy(Store.db);return u}
+const pinKey=()=>me?"theapp.pin."+me.id:"";
+const readPin=()=>{try{const r=localStorage.getItem(pinKey());return r?JSON.parse(r):null}catch(e){return null}};
+const hasPin=()=>!!(readPin()&&readPin().hash);
+const savePin=o=>{try{if(o)localStorage.setItem(pinKey(),JSON.stringify(o));else localStorage.removeItem(pinKey())}catch(e){}};
+function pinSettings(){
+ const p=readPin(),cur=p?p.autoMin??15:15;
+ return`<div class="q"><span class="lb">4-Digit PIN quick login</span><p class="help">Quickly unlock Qadam on this device without re-typing your full password. Stored as a salted PBKDF2 hash.</p>${p?`<div class="acts" style="margin:6px 0 8px"><span class="syncbadge">PIN active</span><label class="f" style="font-size:12.5px">Auto-lock <select data-act2="pinauto" aria-label="Auto-lock timeout">${opt([["0","Off"],["-1","Immediately when minimized"],["5","After 5 min"],["15","After 15 min"],["60","After 1 hour"]],String(cur),null)}</select></label><button type="button" class="btn2" data-act="pinlock">Lock now</button><button type="button" class="btn2 danger" data-act="pinrm">Remove PIN</button></div>`:""}<form data-form="setpin" class="pwd" style="margin-top:6px"><input type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" id="pin-new" placeholder="${p?"New 4-digit PIN":"Enter 4-digit PIN"}" aria-label="4-digit PIN" autocomplete="off" required><button class="btn2">${p?"Change PIN":"Set PIN"}</button></form></div>`}
+function pinOverlay(){
+ const b=String(S.pinBuf||""),p=readPin(),left=5-(p&&p.tries||0);
+ return`<div class="pinlock" role="dialog" aria-modal="true" aria-label="Unlock Qadam with PIN"><div class="pincard">${mark.replace('margin-bottom:12px','margin:0 auto 10px')}<h2>Welcome back, ${esc((me.name||"").split(" ")[0])}</h2><p class="sub">${S.pinErr?`<span class="err">${esc(S.pinErr)}</span>`:`Enter your 4-digit PIN (${left} ${left===1?"try":"tries"} left)`}</p><div class="pindots" aria-hidden="true">${[0,1,2,3].map(i=>`<i class="${i<b.length?"on":""}"></i>`).join("")}</div><div class="pinkeys">${[1,2,3,4,5,6,7,8,9].map(n=>`<button type="button" data-act="pinkey" data-v="${n}">${n}</button>`).join("")}<button type="button" class="ghost" data-act="pinclear">Clear</button><button type="button" data-act="pinkey" data-v="0">0</button><button type="button" class="ghost" data-act="pinbk" aria-label="Backspace">⌫</button></div><button type="button" class="link" data-act="signout">Forgot PIN? Sign in with password</button></div></div>`}
+let hiddenAt=0;
+document.addEventListener("visibilitychange",()=>{if(!me||S.screen!=="app"||!hasPin())return;const p=readPin();if(!p||!p.autoMin)return;if(document.hidden){hiddenAt=Date.now();if(p.autoMin===-1){S.pinLocked=true;S.pinBuf="";S.pinErr="";render()}}else if(p.autoMin>0&&hiddenAt&&Date.now()-hiddenAt>=p.autoMin*6e4){S.pinLocked=true;S.pinBuf="";S.pinErr="";render()}});
+async function checkPinEntry(){
+ const p=readPin();if(!p||String(S.pinBuf||"").length!==4)return;
+ const h=await scramble(S.pinBuf,p.salt);
+ if(h===p.hash){p.tries=0;savePin(p);S.pinLocked=false;S.pinBuf="";S.pinErr="";render();return}
+ p.tries=(p.tries||0)+1;S.pinBuf="";
+ if(p.tries>=5){p.tries=0;savePin(p);ACT.signout();toast("Too many wrong PIN tries. Sign in with your password.");render();return}
+ savePin(p);S.pinErr="Wrong PIN. Try again.";render()}
+Object.assign(ACT,{
+ pinlock(){if(!hasPin())return;S.pop=null;S.pinLocked=true;S.pinBuf="";S.pinErr=""},
+ pinrm(){savePin(null);S.pinLocked=false;toast("PIN removed")},
+ pinclear(){S.pinBuf="";S.pinErr=""},
+ pinbk(){S.pinBuf=String(S.pinBuf||"").slice(0,-1);S.pinErr=""},
+ pinkey(v){if(String(S.pinBuf||"").length>=4)return 1;S.pinBuf=String(S.pinBuf||"")+v;S.pinErr="";if(S.pinBuf.length===4){setTimeout(checkPinEntry,60)}}});
+FORM.setpin=async()=>{const v=String(($("#pin-new")||{}).value||"").trim();if(!/^\d{4}$/.test(v)){toast("Enter exactly 4 digits.");return}const salt=newSalt(),hash=await scramble(v,salt),old=readPin();savePin({hash,salt,autoMin:old?old.autoMin:15,tries:0});toast("4-digit PIN saved")};
+document.addEventListener("change",e=>{if(e.target.dataset.act2==="pinauto"){const p=readPin();if(p){p.autoMin=+e.target.value;savePin(p);toast("Auto-lock updated")}}});
+document.addEventListener("keydown",e=>{if(!S.pinLocked)return;if(/^\d$/.test(e.key)){e.preventDefault();ACT.pinkey(e.key);render()}else if(e.key==="Backspace"){e.preventDefault();ACT.pinbk();render()}});
+
+(async()=>{
+ await Store.open();
+ if(cloudEnabled()){
+  const sess=await cloudGetSession();
+  if(sess&&sess.user){
+   try{const cd=await cloudLoadUserData(sess.user.id);me=hydrateCloudUser(sess.user,cd);restoreTimerState();if(hasPin()){S.pinLocked=true;S.pinBuf="";S.pinErr=""}if(me.setup||me.stepsDone.includes(1))openApp();else S.screen="signup";render();return}catch(e){}
+  }
+ }
+ const u=Store.db.users.find(x=>x.id===session.get());
+ if(u){me=u;restoreTimerState();if(hasPin()){S.pinLocked=true;S.pinBuf="";S.pinErr=""}if(u.setup||u.stepsDone.includes(1))openApp();else S.screen="signup"}
+ render()})();
 }
