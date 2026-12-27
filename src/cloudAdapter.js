@@ -312,3 +312,24 @@ export function cloudUnsubscribe() {
     _activeChannel = null;
   }
 }
+
+export async function cloudSavePushSub(userId, subJson, deviceLabel) {
+  if (!supabase || !userId || !subJson || !subJson.endpoint) return false;
+  const { error } = await supabase.from("push_subscriptions").upsert(
+    {
+      user_id: userId,
+      endpoint: subJson.endpoint,
+      p256dh: subJson.keys?.p256dh || "",
+      auth_key: subJson.keys?.auth || "",
+      device_label: deviceLabel || navigator.userAgent.slice(0, 60),
+    },
+    { onConflict: "endpoint" }
+  );
+  if (error) throw new Error(error.message);
+  return true;
+}
+
+export async function cloudRemovePushSub(userId, endpoint) {
+  if (!supabase || !userId || !endpoint) return;
+  await supabase.from("push_subscriptions").delete().eq("user_id", userId).eq("endpoint", endpoint);
+}

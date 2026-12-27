@@ -218,6 +218,14 @@ h5{font-size:13px;font-weight:600;margin:14px 0 4px}h5:first-child{margin-top:0}
 .pinkeys button:hover{background:var(--e);color:#fff}.pinkeys button:active{transform:scale(.94)}
 .pinkeys button.ghost{background:none;font-size:15px;color:var(--mute)}
 .syncbadge{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:99px;font-size:12px;font-weight:500;background:rgb(var(--t));color:var(--et2)}
+/* Activity 7/7B/7C: 8-8-8 bar, challenge presets, notifications */
+.b888{display:flex;height:14px;border-radius:99px;overflow:hidden;background:rgb(var(--l)/.12);margin:8px 0 6px}
+.b888 i{height:100%;display:block;transition:width .35s ease}
+.b888 .wk{background:#3d5f8a}.b888 .pr{background:var(--bar)}.b888 .sl{background:#1c3f37}.b888 .cm{background:var(--gold)}
+.k888{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12px;color:var(--ink2)}.k888 i{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:5px}
+.chlib{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px;margin:8px 0}
+.chcard{background:rgb(var(--w)/.6);border-radius:14px;padding:10px 12px;box-shadow:inset 0 0 0 1px var(--line);display:flex;flex-direction:column;gap:4px;font-size:12.5px}
+.chcard b{font-size:13.5px}.chcard small{color:var(--mute);line-height:1.35}.chcard button{margin-top:auto;align-self:flex-start}
 .dark #bg{background:linear-gradient(150deg,#16201b,#0d1411)}.dark #bg i:nth-child(1){opacity:.42}.dark #bg i:nth-child(2){background:#2c4a3d;opacity:.5}.dark #bg i:nth-child(3){opacity:.13}.dark #bg i:nth-child(4){background:#33463d;opacity:.4}
 .dark body:has(.home) #bg i{opacity:.22}.dark .pbar{background:rgb(var(--l)/.2)}.dark .stat:first-child{background:linear-gradient(145deg,rgb(var(--t)/.9),rgb(var(--t)/.6))}.dark .stairs li:last-child .x{color:inherit}
 /* check-in, tight day, year map, weekly summary */
