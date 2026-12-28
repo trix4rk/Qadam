@@ -1,4 +1,4 @@
-import { cloudEnabled, cloudGetSession, cloudSignUp, cloudSignIn, cloudVerifySignupCode, cloudResendSignupCode, cloudSignOut, cloudResetPassword, cloudUpdatePassword, cloudLogConsent, cloudLoadUserData, cloudSaveSnapshot, cloudDeleteUserData, cloudSubscribe, cloudUnsubscribe, cloudLatestStamp, setLastCloudStamp, cloudSavePushSub, cloudRemovePushSub } from "./cloudAdapter.js";
+import { cloudEnabled, cloudGetSession, cloudSignUp, cloudSignIn, cloudVerifySignupCode, cloudResendSignupCode, cloudSignOut, cloudResetPassword, cloudUpdatePassword, cloudLogConsent, cloudLoadUserData, cloudSaveSnapshot, cloudDeleteUserData, cloudSubscribe, cloudUnsubscribe, cloudLatestStamp, setLastCloudStamp, cloudSavePushSub, cloudRemovePushSub, cloudDeleteRecord } from "./cloudAdapter.js";
 export function startQadam() {
 "use strict";
 /* ===== 1. Small helpers ===== */
@@ -46,7 +46,7 @@ const QUESTIONS=[
  {id:"adult",step:0,text:"I am 18 or older",type:"check",req:1,lock:1},
  {id:"start",step:1,text:"When do you want to start?",type:"date",req:1,lock:1,def:"2027-01-01"},
  {id:"years",step:1,text:"For how many years?",type:"select",choices:["1","2","3","4","5","6","7","8","9","10"],req:1,lock:1,def:"5"},
- {id:"goals",step:1,text:"How many things do you want to achieve?",type:"goals",help:"Choose a number, then name each one. You can add more later."},
+ {id:"goals",step:1,text:"Add your overall goals for the years planned",type:"goals",help:"Choose how many to start with, then name each one. You can add or remove goals anytime."},
  {id:"agegroup",step:2,text:"Age group",type:"select",choices:["18-24","25-34","35-44","45-54","55-64","65+","Prefer not to say"]},
  {id:"role",step:2,text:"Job role",type:"text"},
  {id:"city",step:2,text:"City",type:"city",help:"Used for prayer times."},
@@ -129,7 +129,7 @@ const Store={
  get(t,id){return this.db.rows[t].find(r=>r.id===id&&r.user===me.id)},
  add(t,o){const n=new Date().toISOString(),r={id:newId(),user:me.id,created:n,updated:n,name:"",...o};this.db.rows[t].push(r);this.save();return r},
  set(t,id,o){const r=this.get(t,id);if(r){keepOld(t,r,o);Object.assign(r,o,{updated:new Date().toISOString()});this.save()}return r},
- del(t,id){const r=this.get(t,id);if(!r)return;if(!r.name)this.db.rows[t]=this.db.rows[t].filter(x=>x!==r);else r.deleted=new Date().toISOString();this.save()}};
+ del(t,id){const r=this.get(t,id);if(!r)return;if(!r.name){this.db.rows[t]=this.db.rows[t].filter(x=>x!==r);if(cloudEnabled()&&me&&me.cloud)cloudDeleteRecord(me.id,t,id).catch(()=>{})}else r.deleted=new Date().toISOString();this.save()}};
 // Settings that decide what is due keep their old value for the days before the change
 const HIST={habits:["days"],challenges:["rest"]},HANS=["restday","fasting","fastdays"];
 const settled=()=>me&&me.setup&&live()&&start()<nowDay();
@@ -403,7 +403,7 @@ function field(q){
  else if(q.type==="select")h=`<select ${a}>${opt(arr(q.choices),v)}</select>`;
  else if(q.type==="yesno")h=`<div class="chips">${["Yes","No"].map(x=>chip("one",q.id,x,v===x)).join("")}</div>`;
  else if(q.type==="multi"){const l=(q.from?starters(q.from):arr(q.choices)).concat(q.own?["My own"]:[],q.none?["None"]:[]);h=`<div class="chips">${l.map(x=>chip("many",q.id,x,arr(v).includes(x))).join("")}</div>`}
- else if(q.type==="city"){const ok=cityAt(v);h=`<input type="text" ${a} list="dl-city" maxlength="60" autocomplete="off" value="${esc(v)}">`+(v&&!ok?`<p class="help" style="margin:7px 0">This city is not in the list. Add its position to get prayer times.</p><div class="chips"><label class="f">Latitude <input type="number" step="any" min="-65" max="65" data-q="lat" value="${esc(ans("lat"))}"></label><label class="f">Longitude <input type="number" step="any" min="-180" max="180" data-q="lng" value="${esc(ans("lng"))}"></label></div>`:"")}
+ else if(q.type==="city"){const ok=cityAt(v),pin=ans("pincode")||"",opts=arr(S.pinCities);h=`<div class="fg" style="gap:8px;max-width:380px"><label class="fl" style="flex:0 0 132px"><span>PIN code (India)</span><input type="text" id="f-pincode" name="pincode" inputmode="numeric" maxlength="6" data-act2="pincode" placeholder="e.g. 140603" value="${esc(pin)}"></label>${opts.length?`<label class="fl" style="flex:1 1 200px"><span>Select city / area</span><select ${a} name="city"><option value="">Choose from PIN ${esc(pin)}</option>${opts.map(c=>`<option value="${esc(c)}" ${c===v?"selected":""}>${esc(c)}</option>`).join("")}</select></label>`:`<label class="fl" style="flex:1 1 200px"><span>City</span><input type="text" ${a} name="city" list="dl-city" maxlength="60" autocomplete="off" placeholder="Type PIN above or city name" value="${esc(v)}"></label>`}</div>${S.pinCityMsg?`<p class="help" style="margin:5px 0 0">${esc(S.pinCityMsg)}</p>`:""}`+(v&&!ok?`<p class="help" style="margin:7px 0">Not in built-in prayer coordinates yet. Add latitude &amp; longitude for exact prayer times:</p><div class="chips"><label class="f">Latitude <input type="number" step="any" min="-65" max="65" data-q="lat" value="${esc(ans("lat"))}"></label><label class="f">Longitude <input type="number" step="any" min="-180" max="180" data-q="lng" value="${esc(ans("lng"))}"></label></div>`:"")}
  else if(q.type==="goals"){const l=Store.rows("goals"),n=l.length;h=`<select data-act2="goalcount" aria-label="Number of things">${opt(Array.from({length:Math.max(10,n)},(_,i)=>String(i+1)),n||"","Choose a number")}</select>${editRows("goals",l)}${n?`<div class="acts">${addBtn("goals","Add another")}</div>`:""}`}
  else if(q.type==="areas"){const l=Store.rows("areas").sort((x,y)=>x.order-y.order),n=l.filter(x=>x.pinned).length;h=`<p class="help">${n} of 5 starred</p>`+editRows("areas",l,r=>`<button type="button" class="x" data-act="pin" data-id="${esc(r.id)}" aria-pressed="${!!r.pinned}" aria-label="Show ${esc(r.name)} in the menu" style="${r.pinned?"color:var(--gold2)":""}">${r.pinned?"★":"☆"}</button>`)+`<div class="acts">${addBtn("areas","Add an area",{phase:"B",order:999})}</div>`}
  else if(q.type==="practice"){const sets=starters("practice").map(x=>x.split(":")[0].trim());h=`<div class="chips">${[...sets,"My own","None"].map(x=>chip("practice",q.id,x,arr(v).includes(x))).join("")}</div>${editRows("habits",Store.rows("habits").filter(x=>x.group==="Prayer"))}`+(arr(v).some(x=>x!=="None")?`<div class="acts">${addBtn("habits","Add another",{group:"Prayer",set:"My own"})}</div>`:"")}
@@ -442,10 +442,10 @@ function home(tab){
  return`<div class="home"><section class="intro"><div class="brand">${mark}<span>Qadam</span></div><h1>Big goals are reached one step at a time.</h1><p class="lead">Qadam means "step". Plan the years ahead, then see exactly what to do today.</p>
   <ol class="stairs ${first?"rise":""}" aria-label="From today to your goal">${stairs.map(([a,b],n)=>`<li style="--n:${n}">${n===4?`<i><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 21V4M5 5h12l-2.5 4L17 13H5"/></svg></i>`:""}<b>${a}</b><small>${b}</small></li>`).join("")}</ol>
   <ul class="feats">${feats.map(([i,t,d])=>`<li>${ic(i,20)}<div><b>${t}</b><p>${d}</p></div></li>`).join("")}</ul></section>
-  <form class="clay card auth" data-form="${up?"step":"login"}" novalidate>${up?gateSky(sunOf(nowDay()).R+14,"road"):gateSky(nowMin(),"homes")}<h2>${up?"Create your account":"Welcome back"}</h2><p class="sub">${up?"9 short steps. Only the first two are needed to begin.":"Sign in with your email and password."}</p>
+  <form class="clay card auth ${S.busy?"auth-busy":""} ${!S.seen?"auth-in":""}" data-form="${up?"step":"login"}" novalidate>${up?gateSky(sunOf(nowDay()).R+14,"road"):gateSky(nowMin(),"homes")}<h2>${up?"Create your account":"Welcome back"}</h2><p class="sub">${up?"9 short steps. Only the first two are needed to begin.":"Sign in with your email and password."}</p>
   <div class="seg" role="group" aria-label="Sign in or sign up">${seg("login","Sign in","user")}${seg("signup","Sign up","star")}</div>
   ${up?stepQs(0).map(field).join("")+`<div class="q"><label class="lb" for="f-pin">4-digit quick PIN <span class="sub" style="font-weight:400">(optional)</span></label><input id="f-pin" name="pin" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off" data-q="pin" placeholder="e.g. 1234 — fast sign-in on this device" value="${esc(S.draft.pin||"")}">${S.err.pin?`<p class="err" role="alert">${esc(S.err.pin)}</p>`:""}</div>`:S.pinLogin&&hasDevicePin()?pinLoginCard():inp("l-mail","Email","email","username",`data-q="email" placeholder="name@example.com" value="${esc(S.draft.email)}"`)+inp("l-pass","Password","password","current-password",'placeholder="Enter your password"')+`<div class="two"><label class="chk"><input type="checkbox" id="l-keep" checked>Keep me signed in</label><button type="button" class="link" data-act="go" data-v="forgot">Forgot password?</button></div>`+(hasDevicePin()?`<p style="margin:6px 0 -4px;text-align:center"><button type="button" class="link" data-act="togglepinlogin">Sign in with 4-digit PIN instead</button></p>`:"")}
-  ${S.pinLogin&&!up&&hasDevicePin()?"":`${errLine()}<button class="btn go">${up?"Create account":"Sign in"} ${arrow}</button>`}
+  ${S.pinLogin&&!up&&hasDevicePin()?"":`${errLine()}<button class="btn go" ${S.busy?"disabled":""}>${S.busy?`<span class="spin-btn" aria-hidden="true"></span> ${up?"Creating account…":"Signing in…"}`:`${up?"Create account":"Sign in"} ${arrow}`}</button>`}
   <p class="alt">${up?'Already have an account? <button type="button" class="link" data-act="go" data-v="login">Sign in</button>':'New to Qadam? <button type="button" class="link" data-act="go" data-v="signup">Sign up</button>'} <span aria-hidden="true">·</span> <button type="button" class="link" data-act="go" data-v="restore">Restore a backup</button></p><p class="pnote"><a class="link" href="/privacy" target="_blank" rel="noopener">Privacy Policy</a> <span aria-hidden="true">·</span> <a class="link" href="/terms" target="_blank" rel="noopener">Terms of Service</a>${cloudEnabled()?"":` <span aria-hidden="true">·</span> Preview mode`}</p></form></div>`}
 const errLine=()=>S.err.form?`<p class="err" role="alert">${esc(S.err.form)}</p>`:"";
 const GATE={
@@ -715,17 +715,17 @@ function render(){
  const root=$("#root"),view=S.screen+S.page+S.mode+S.area+S.set+S.goal+S.list+S.msec+S.rt+(me?me.step:""),same=view===lastView;lastView=view;
  const f=document.activeElement,fk=f&&f!==document.body?["id","name","data-act","data-q","data-t","data-id","data-c","data-v","data-tick","data-d","data-qe","data-act2","data-i","data-dp"].map(k=>f.hasAttribute(k)?`[${k}="${CSS.escape(f.getAttribute(k))}"]`:"").join(""):"";
  const typed=f&&f.matches&&f.matches("input:not([type=checkbox]):not([type=file]),textarea")?f.value:null;let at=null;try{at=typed!==null?f.selectionEnd:null}catch(x){}
- const sc=same?$$(".body,#view,.steps",root).map(e=>e.scrollTop):[];
+ const sc=same?$$(".body,#view,.steps,.sform",root).map(e=>e.scrollTop):[],wy=same?window.scrollY:0;
  if(me&&S.screen==="app"){if(!S.sel||S.sel<start()||S.sel>end())S.sel=today();root.innerHTML=shell()+lists()+(S.pinLocked?pinOverlay():"")}
  else root.innerHTML=`<div class="gate">${flipBtn()}${GATE[S.screen]()}</div>`+(me?lists():`<datalist id="dl-city"></datalist>`);
  if(S.ci||S.tg)document.body.classList.add("held");else document.body.classList.remove("held");
- if(same)$$(".body,#view,.steps",root).forEach((e,i)=>e.scrollTop=sc[i]||0);
+ if(same){$$(".body,#view,.steps,.sform",root).forEach((e,i)=>e.scrollTop=sc[i]||0);if(wy)window.scrollTo(0,wy)}
  dress(root);tickClock();tabs();stateText();glassify();
  const on=$(".setn .on");if(on&&innerWidth<761)on.scrollIntoView({inline:"center",block:"nearest"});
  if(fk&&same){const e=($(".ed")&&$(".ed").querySelector(fk))||$(fk);if(e&&e!==document.activeElement){const was=fresh;e.focus({preventScroll:true});fresh=was;
-  // Keep what was being typed, or the selection made by the Tab key, while the page was redrawn
+  // Keep what was being typed and exact caret position while the page was redrawn
   if(typed!==null&&"value" in e){if(e.value!==typed){e.value=typed;e.addEventListener("blur",()=>e.dispatchEvent(new Event("change",{bubbles:true})),{once:true})}
-   if(was&&e.select)e.select();else if(at!==null)try{e.setSelectionRange(at,at)}catch(x){}}}}
+   if(at!==null)try{e.setSelectionRange(at,at)}catch(x){}else if(was&&e.select)e.select()}}}
  panelFocus(fk);motion(same);alive(same);moves(same);
  document.title=(me&&S.screen==="app"?title()+" - ":"")+"Qadam"}
 function tabs(){
@@ -885,7 +885,7 @@ document.addEventListener("click",e=>{
  const b=e.target.closest("[data-act]");
  if(!b){if(S.pop&&!e.target.closest(".pop")){S.pop=null;render()}else if($("#qpop")&&!e.target.closest("#searchbox"))$("#qpop").innerHTML="";return}
  if(b.disabled||!ACT[b.dataset.act])return;if(ACT[b.dataset.act](b.dataset.v,b)!==1)render()});
-document.addEventListener("submit",async e=>{const f=e.target.closest("form[data-form]");if(!f)return;e.preventDefault();if(S.busy)return;S.busy=true;
+document.addEventListener("submit",async e=>{const f=e.target.closest("form[data-form]");if(!f)return;e.preventDefault();if(S.busy)return;S.busy=true;if(f.classList.contains("auth"))render();
  try{S.err={};await FORM[f.dataset.form](f)}catch(x){S.err={form:x.message}}S.busy=false;
  if(!S.err.form&&f.matches(".addf,.rm"))f.reset();
  const keep=Object.fromEntries($$("input",f).filter(i=>i.id&&i.type!=="file"&&S.err.form).map(i=>[i.id,i.type==="checkbox"?i.checked:i.value]));
@@ -1181,9 +1181,19 @@ function habitAmt(h){
  if(h.group==="Prayer")return null;if(h.amt===0)return null;const m=readAmt(h.name||"");
  if(+h.amt>0)return{goal:+h.amt,unit:h.unit||(m&&m.unit)||(/water/i.test(h.name)?"L":"times")};
  if(m)return m;return/water/i.test(h.name||"")&&+ans("water")>0?{goal:+ans("water"),unit:"L"}:null}
+function defaultUnitOf(name){
+ const n=String(name||"");
+ if(/water|drink/i.test(n))return"L";
+ if(/step/i.test(n))return"steps";
+ if(/\bkm\b|cycl|swim/i.test(n))return"km";
+ if(/walk|run|jog|yoga|workout|exercise|cardio|stretch|meditat|quran/i.test(n))return"min";
+ if(/read|page|book/i.test(n))return"pages";
+ if(/glass/i.test(n))return"glasses";
+ return""}
 function habitExtra(r,k){const id=esc(r.id),q=habitAmt({...r,amt:""});
  if(k==="hgoal")return T("goals").length?`<select data-t="habits" data-id="${id}" data-c="goal" aria-label="Goal it helps">${opt(T("goals").map(g=>[g.id,"For: "+g.name]),r.goal,"No goal")}</select>`:"";
- return`<span class="nb"><input type="number" step="any" min="0" style="width:84px" data-t="habits" data-id="${id}" data-c="amt" aria-label="Daily amount for ${esc(r.name||"this item")}, optional" title="Daily amount. Leave empty for a simple tick, or write 0 to turn an amount off" placeholder="${q?num(q.goal):"Amount"}" value="${esc(r.amt)}"><select data-t="habits" data-id="${id}" data-c="unit" aria-label="Unit">${opt(UNITS,r.unit||(q&&q.unit)||"","Unit")}</select></span>`}
+ const defU=defaultUnitOf(r.name),curU=r.unit==="pages"&&/walk|run|jog|yoga|workout|exercise/i.test(r.name||"")?"min":(r.unit||(q&&q.unit)||defU);
+ return`<span class="nb"><input type="number" step="any" min="0" style="width:84px" data-t="habits" data-id="${id}" data-c="amt" aria-label="Daily amount for ${esc(r.name||"this item")}, optional" title="Daily amount. Leave empty for a simple tick, or write 0 to turn an amount off" placeholder="${q?num(q.goal):"Amount"}" value="${esc(r.amt)}"><select data-t="habits" data-id="${id}" data-c="unit" aria-label="Unit">${opt(UNITS,curU,"Unit")}</select></span>`}
 
 /* A challenge can have a daily list. It is done when every part is done */
 const listOf=c=>c.list!==undefined&&c.list!==null?String(c.list):/75\s*hard/i.test(c.name||"")?`Indoor workout 45 min\nOutdoor workout 45 min\nWater ${+ans("water")||3.8} L\nRead 10 pages\nFollow the food plan\nProgress photo`:"";
@@ -1917,18 +1927,19 @@ Object.assign(ACT,{
  pinkey(v){if(String(S.pinBuf||"").length>=4)return 1;S.pinBuf=String(S.pinBuf||"")+v;S.pinErr="";if(S.pinBuf.length===4){setTimeout(checkPinEntry,60)}}});
 FORM.setpin=async()=>{const v=String(($("#pin-new")||{}).value||"").trim();if(!/^\d{4}$/.test(v)){toast("Enter exactly 4 digits.");return}await setPinForUser(me.id,v,{id:me.id,email:me.email,name:me.name});toast("4-digit PIN saved")};
 document.addEventListener("change",e=>{if(e.target.dataset.act2==="pinauto"){const p=readPin();if(p){p.autoMin=+e.target.value;savePin(p);toast("Auto-lock updated")}}});
-document.addEventListener("keydown",e=>{if(!S.pinLocked&&!(S.pinLogin&&!me&&hasDevicePin()))return;if(/^\d$/.test(e.key)){e.preventDefault();ACT.pinkey(e.key);render()}else if(e.key==="Backspace"){e.preventDefault();ACT.pinbk();render()}});
+document.addEventListener("keydown",e=>{if(e.target&&e.target.matches&&e.target.matches("input[type=number]")&&/^Arrow(Up|Down)$/.test(e.key)){e.stopPropagation();return}if(!((S.pinLocked&&S.screen==="app")||(S.pinLogin&&!me&&hasDevicePin())))return;if(e.target&&e.target.matches&&e.target.matches("input,textarea,select"))return;if(/^\d$/.test(e.key)){e.preventDefault();ACT.pinkey(e.key);render()}else if(e.key==="Backspace"){e.preventDefault();ACT.pinbk();render()}});
+document.addEventListener("input",async e=>{const t=e.target;if(t.dataset.act2!=="pincode")return;const v=String(t.value||"").replace(/\D/g,"").slice(0,6);if(t.value!==v)t.value=v;setAns("pincode",v);if(v.length===6){S.pinCityMsg="Looking up cities for PIN "+v+"…";S.pinCities=[];try{const res=await fetch("https://api.postalpincode.in/pincode/"+v);const j=await res.json();if(Array.isArray(j)&&j[0]&&j[0].Status==="Success"&&Array.isArray(j[0].PostOffice)){const list=[...new Set(j[0].PostOffice.map(po=>po.Name+(po.District&&po.District!==po.Name?", "+po.District:"")))].slice(0,25);S.pinCities=list;const dist=j[0].PostOffice[0].District||"";S.pinCityMsg=list.length+" areas found for "+v+(dist?" ("+dist+")":"")+". Choose below."}else{S.pinCityMsg="No Indian city found for PIN "+v+". You can type your city manually."}}catch(err){S.pinCityMsg="Could not look up PIN offline. Type your city manually."}render()}else{S.pinCities=[];S.pinCityMsg=""}});
 
 (async()=>{
  await Store.open();
  if(cloudEnabled()){
   const sess=await cloudGetSession();
   if(sess&&sess.user){
-   try{const cd=await cloudLoadUserData(sess.user.id);me=hydrateCloudUser(sess.user,cd);restoreTimerState();startRealtimeSync();if(hasPin()){S.pinLocked=true;S.pinBuf="";S.pinErr=""}if(me.setup||me.stepsDone.includes(1))openApp();else S.screen="signup";render();return}catch(e){}
+   try{const cd=await cloudLoadUserData(sess.user.id);me=hydrateCloudUser(sess.user,cd);restoreTimerState();startRealtimeSync();const ready=me.setup||me.stepsDone.includes(1);if(hasPin()&&ready){S.pinLocked=true;S.pinBuf="";S.pinErr=""}if(ready)openApp();else S.screen="signup";render();return}catch(e){}
   }
  }
  const u=Store.db.users.find(x=>x.id===session.get());
- if(u){me=u;restoreTimerState();if(hasPin()){S.pinLocked=true;S.pinBuf="";S.pinErr=""}if(u.setup||u.stepsDone.includes(1))openApp();else S.screen="signup"}
+ if(u){me=u;restoreTimerState();const ready=u.setup||u.stepsDone.includes(1);if(hasPin()&&ready){S.pinLocked=true;S.pinBuf="";S.pinErr=""}if(ready)openApp();else S.screen="signup"}
  else if(hasDevicePin())S.pinLogin=true;
  render()})();
 }

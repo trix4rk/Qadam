@@ -226,6 +226,12 @@ h5{font-size:13px;font-weight:600;margin:14px 0 4px}h5:first-child{margin-top:0}
 .chlib{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px;margin:8px 0}
 .chcard{background:rgb(var(--w)/.6);border-radius:14px;padding:10px 12px;box-shadow:inset 0 0 0 1px var(--line);display:flex;flex-direction:column;gap:4px;font-size:12.5px}
 .chcard b{font-size:13.5px}.chcard small{color:var(--mute);line-height:1.35}.chcard button{margin-top:auto;align-self:flex-start}
+/* Auth transition + loading spinner */
+.auth-busy{opacity:.82;pointer-events:none}
+.spin-btn{display:inline-block;width:15px;height:15px;border:2px solid #ffffff66;border-top-color:#fff;border-radius:50%;animation:authspin .7s linear infinite}
+@keyframes authspin{to{transform:rotate(360deg)}}
+.auth-in{animation:authfade .32s cubic-bezier(.2,.8,.3,1)}
+@keyframes authfade{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
 .dark #bg{background:linear-gradient(150deg,#16201b,#0d1411)}.dark #bg i:nth-child(1){opacity:.42}.dark #bg i:nth-child(2){background:#2c4a3d;opacity:.5}.dark #bg i:nth-child(3){opacity:.13}.dark #bg i:nth-child(4){background:#33463d;opacity:.4}
 .dark body:has(.home) #bg i{opacity:.22}.dark .pbar{background:rgb(var(--l)/.2)}.dark .stat:first-child{background:linear-gradient(145deg,rgb(var(--t)/.9),rgb(var(--t)/.6))}.dark .stairs li:last-child .x{color:inherit}
 /* check-in, tight day, year map, weekly summary */

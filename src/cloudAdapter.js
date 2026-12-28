@@ -333,3 +333,13 @@ export async function cloudRemovePushSub(userId, endpoint) {
   if (!supabase || !userId || !endpoint) return;
   await supabase.from("push_subscriptions").delete().eq("user_id", userId).eq("endpoint", endpoint);
 }
+
+export async function cloudDeleteRecord(userId, tableName, id) {
+  if (!supabase || !userId || !tableName || !id) return;
+  await supabase
+    .from("qadam_records")
+    .delete()
+    .eq("user_id", userId)
+    .eq("table_name", tableName)
+    .eq("id", String(id));
+}
